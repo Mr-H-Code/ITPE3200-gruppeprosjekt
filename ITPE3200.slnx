@@ -1,0 +1,12 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/ITPE3200.Core/ITPE3200.Core.csproj" />
+    <Project Path="src/ITPE3200.Infrastructure/ITPE3200.Infrastructure.csproj" />
+    <Project Path="src/ITPE3200.Web/ITPE3200.Web.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/ITPE3200.AcceptanceTests/ITPE3200.AcceptanceTests.csproj" />
+    <Project Path="tests/ITPE3200.IntegrationTests/ITPE3200.IntegrationTests.csproj" />
+    <Project Path="tests/ITPE3200.UnitTests/ITPE3200.UnitTests.csproj" />
+  </Folder>
+</Solution>
