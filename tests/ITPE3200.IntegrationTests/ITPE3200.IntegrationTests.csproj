@@ -19,9 +19,9 @@
   </ItemGroup>
 
   <ItemGroup>
-    <ProjectReference Include="..\..\src\ITPE3200.Web\ITPE3200.Web.csproj" />
-    <ProjectReference Include="..\..\src\ITPE3200.Core\ITPE3200.Core.csproj" />
-    <ProjectReference Include="..\..\src\ITPE3200.Infrastructure\ITPE3200.Infrastructure.csproj" />
+    <ProjectReference Include="..\..\mvc\ITPE3200.Web\ITPE3200.Web.csproj" />
+    <ProjectReference Include="..\..\mvc\ITPE3200.Core\ITPE3200.Core.csproj" />
+    <ProjectReference Include="..\..\mvc\ITPE3200.Infrastructure\ITPE3200.Infrastructure.csproj" />
   </ItemGroup>
 
 </Project>

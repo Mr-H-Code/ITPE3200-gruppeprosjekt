@@ -1,8 +1,8 @@
 <Solution>
-  <Folder Name="/src/">
-    <Project Path="src/ITPE3200.Core/ITPE3200.Core.csproj" />
-    <Project Path="src/ITPE3200.Infrastructure/ITPE3200.Infrastructure.csproj" />
-    <Project Path="src/ITPE3200.Web/ITPE3200.Web.csproj" />
+  <Folder Name="/mvc/">
+    <Project Path="mvc/ITPE3200.Core/ITPE3200.Core.csproj" />
+    <Project Path="mvc/ITPE3200.Infrastructure/ITPE3200.Infrastructure.csproj" />
+    <Project Path="mvc/ITPE3200.Web/ITPE3200.Web.csproj" />
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/ITPE3200.AcceptanceTests/ITPE3200.AcceptanceTests.csproj" />

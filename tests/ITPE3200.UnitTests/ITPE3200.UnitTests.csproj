@@ -19,7 +19,7 @@
   </ItemGroup>
 
   <ItemGroup>
-    <ProjectReference Include="..\..\src\ITPE3200.Core\ITPE3200.Core.csproj" />
+    <ProjectReference Include="..\..\mvc\ITPE3200.Core\ITPE3200.Core.csproj" />
   </ItemGroup>
 
 </Project>
