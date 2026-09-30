@@ -1,6 +1,51 @@
+@model ITPE3200.Web.Models.DashboardViewModel
+
 @{
     ViewData["Title"] = "Dashboard";
 }
 
-<h1>Dashboard</h1>
-<p>You are signed in.</p>
+<h1>Study Room Dashboard</h1>
+
+<div class="row">
+    <div class="col-md-4">
+        <h2>Rooms</h2>
+        @foreach (var room in Model.Rooms)
+        {
+            <div class="card mb-2 p-2">
+                <strong>@room.Name</strong><br />
+                Building: @room.Building<br />
+                Floor: @room.Floor<br />
+                Capacity: @room.Capacity<br />
+                Projector: @(room.HasProjector ? "Yes" : "No")<br />
+                Available: @(room.IsAvailable ? "Yes" : "No")
+            </div>
+        }
+    </div>
+
+    <div class="col-md-4">
+        <h2>Study Sessions</h2>
+        @foreach (var session in Model.StudySessions)
+        {
+            <div class="card mb-2 p-2">
+                <strong>@session.Title</strong><br />
+                Subject: @session.Subject<br />
+                Start: @session.StartTime<br />
+                End: @session.EndTime
+            </div>
+        }
+    </div>
+
+    <div class="col-md-4">
+        <h2>Bookings</h2>
+        @foreach (var booking in Model.Bookings)
+        {
+            <div class="card mb-2 p-2">
+                Booking id: @booking.BookingId<br />
+                Room id: @booking.RoomId<br />
+                User id: @booking.UserId<br />
+                Start: @booking.StartTime<br />
+                End: @booking.EndTime
+            </div>
+        }
+    </div>
+</div>
