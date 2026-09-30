@@ -128,6 +128,20 @@ public sealed class AuthenticationBoundaryTests
     }
 
     [Fact]
+    public async Task Anonymous_logout_request_redirects_to_login()
+    {
+        await using var factory = new SecurityWebApplicationFactory();
+        using var client = CreateClient(factory);
+
+        using var response = await client.PostAsync(
+            "/account/logout",
+            new FormUrlEncodedContent(Array.Empty<KeyValuePair<string, string>>()));
+
+        Assert.Equal(HttpStatusCode.Redirect, response.StatusCode);
+        Assert.Equal("/account/login", response.Headers.Location?.AbsolutePath);
+    }
+
+    [Fact]
     public async Task Logout_ends_the_session()
     {
         await using var factory = new SecurityWebApplicationFactory();

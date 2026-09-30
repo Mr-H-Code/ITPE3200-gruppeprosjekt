@@ -2,12 +2,27 @@ using ITPE3200.Infrastructure.Data;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 
 var builder = WebApplication.CreateBuilder(args);
 
 var connectionString = builder.Configuration.GetConnectionString("DefaultConnection")
     ?? throw new InvalidOperationException("Connection string 'DefaultConnection' is missing.");
+
+if (builder.Environment.IsDevelopment())
+{
+    var sqliteConnection = new SqliteConnectionStringBuilder(connectionString);
+    if (sqliteConnection.DataSource != ":memory:" &&
+        !Path.IsPathRooted(sqliteConnection.DataSource))
+    {
+        sqliteConnection.DataSource = Path.Combine(
+            builder.Environment.ContentRootPath,
+            sqliteConnection.DataSource);
+    }
+
+    connectionString = sqliteConnection.ToString();
+}
 
 builder.Services.AddDbContext<ApplicationDbContext>(options =>
     options.UseSqlite(connectionString));
