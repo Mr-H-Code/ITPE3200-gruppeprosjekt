@@ -15,7 +15,7 @@ Access rules, to be changed later probably as the app grows and features are set
 | View front page and login | Yes | Yes | Yes |
 | View dashboard, search rooms, browse sessions | No | Yes | Yes |
 | Make a booking | No | Yes | Yes |
-| View or cancel ****own booking** | No | Yes | Yes |
+| View or cancel **own booking** | No | Yes | Yes |
 | View or cancel another student’s booking | No | No | **default No, but maybe** |
 | Read or post in a session chat | No | Only if participant | Only if participant, for now |
 | Create a standard student account | No | No | Yes |
