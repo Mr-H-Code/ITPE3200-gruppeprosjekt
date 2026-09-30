@@ -17,3 +17,19 @@ SEC-04  Given Student A owns a booking
 SEC-05  Given a signed-in student
         When a forged booking POST lacks a valid antiforgery token
         Then no booking is created
+
+SEC-06  Given a confirmed student account
+        When the student signs in with correct credentials
+        Then the student can open the dashboard
+
+SEC-07  Given an invalid password or an unknown email
+        When someone attempts to sign in
+        Then the same generic error is shown and no session is created
+
+SEC-08  Given a signed-in student
+        When the student signs out
+        Then the dashboard requires login again
+
+SEC-09  Given a visitor
+        When they submit the logout request directly
+        Then they are sent to login
