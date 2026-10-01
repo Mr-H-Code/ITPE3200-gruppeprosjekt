@@ -1,8 +1,7 @@
 using System.Net;
-using System.Text.RegularExpressions;
-using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.Extensions.DependencyInjection;
+using static ITPE3200.IntegrationTests.Authentication.SecurityTestHelpers;
 
 namespace ITPE3200.IntegrationTests.Authentication;
 
@@ -29,13 +28,14 @@ public sealed class AuthenticationBoundaryTests
         await using var factory = new SecurityWebApplicationFactory();
         using var client = CreateClient(factory);
 
+        await factory.CreateStudentAsync(Email, Password);
         Assert.Equal(HttpStatusCode.OK, (await client.GetAsync("/")).StatusCode);
         Assert.Equal(HttpStatusCode.OK, (await client.GetAsync("/account/login")).StatusCode);
         Assert.Equal(HttpStatusCode.OK, (await client.GetAsync("/css/site.css")).StatusCode);
     }
 
     [Fact]
-    public async Task Confirmed_student_can_sign_in_and_open_dashboard()
+    public async Task Student_with_password_can_sign_in_and_open_dashboard()
     {
         await using var factory = new SecurityWebApplicationFactory();
         using var client = CreateClient(factory);
@@ -77,17 +77,34 @@ public sealed class AuthenticationBoundaryTests
     }
 
     [Fact]
-    public async Task Unconfirmed_account_cannot_sign_in()
+    public async Task Account_without_password_cannot_sign_in()
+    {
+        await using var factory = new SecurityWebApplicationFactory();
+        using var client = CreateClient(factory);
+        await factory.InitializeDatabaseAsync();
+        using (var scope = factory.Services.CreateScope())
+        {
+            var users = scope.ServiceProvider.GetRequiredService<UserManager<IdentityUser>>();
+            var result = await users.CreateAsync(new IdentityUser { UserName = Email, Email = Email });
+            Assert.True(result.Succeeded);
+        }
+
+        using var response = await PostLoginAsync(client, Email, Password);
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Contains("Unable to sign in.", await response.Content.ReadAsStringAsync());
+        Assert.Equal(HttpStatusCode.Redirect, (await client.GetAsync("/dashboard")).StatusCode);
+    }
+
+    [Fact]
+    public async Task Student_can_sign_in_without_claiming_the_email_is_verified()
     {
         await using var factory = new SecurityWebApplicationFactory();
         using var client = CreateClient(factory);
         await factory.CreateStudentAsync(Email, Password, emailConfirmed: false);
 
         using var response = await PostLoginAsync(client, Email, Password);
-
-        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        Assert.Contains("Unable to sign in.", await response.Content.ReadAsStringAsync());
-        Assert.Equal(HttpStatusCode.Redirect, (await client.GetAsync("/dashboard")).StatusCode);
+        Assert.Equal(HttpStatusCode.Redirect, response.StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await client.GetAsync("/dashboard")).StatusCode);
     }
 
     [Fact]
@@ -310,38 +327,4 @@ public sealed class AuthenticationBoundaryTests
         Assert.Null(await users.FindByEmailAsync("new.student@example.test"));
     }
 
-    private static HttpClient CreateClient(SecurityWebApplicationFactory factory) =>
-        factory.CreateClient(new WebApplicationFactoryClientOptions
-        {
-            AllowAutoRedirect = false,
-            BaseAddress = new Uri("https://localhost")
-        });
-
-    private static async Task<HttpResponseMessage> PostLoginAsync(
-        HttpClient client, string email, string password, string? returnUrl = null)
-    {
-        var loginHtml = await client.GetStringAsync("/account/login");
-        var token = ReadAntiforgeryToken(loginHtml);
-
-        return await client.PostAsync("/account/login",
-            new FormUrlEncodedContent(new Dictionary<string, string>
-            {
-                ["Email"] = email,
-                ["Password"] = password,
-                ["ReturnUrl"] = returnUrl ?? "",
-                ["__RequestVerificationToken"] = token
-            }));
-    }
-
-    private static string ReadAntiforgeryToken(string html)
-    {
-        var input = Regex.Match(html,
-            "<input[^>]*name=\"__RequestVerificationToken\"[^>]*>",
-            RegexOptions.IgnoreCase);
-        var value = Regex.Match(input.Value, "value=\"([^\"]+)\"");
-        if (!value.Success)
-            throw new InvalidOperationException("Antiforgery token was not rendered.");
-
-        return WebUtility.HtmlDecode(value.Groups[1].Value);
-    }
 }
