@@ -289,8 +289,8 @@ public sealed class AuthenticationBoundaryTests
         using var response = await client.PostAsync("/admin/accounts/create",
             new FormUrlEncodedContent(form));
 
-        Assert.Equal(HttpStatusCode.Redirect, response.StatusCode);
-        Assert.Equal("/admin/accounts/create", response.Headers.Location?.OriginalString);
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Null(response.Headers.Location);
 
         using var scope = factory.Services.CreateScope();
         var users = scope.ServiceProvider.GetRequiredService<UserManager<IdentityUser>>();

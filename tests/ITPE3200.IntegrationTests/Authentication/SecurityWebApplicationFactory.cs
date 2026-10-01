@@ -18,15 +18,18 @@ public sealed class SecurityWebApplicationFactory : WebApplicationFactory<Progra
     private readonly bool _fileDatabase;
     private readonly string _environment;
     private readonly string? _setupKey;
+    private readonly TimeSpan? _tokenLifespan;
 
     public SecurityWebApplicationFactory(
         string? databasePath = null,
         string environment = "Development",
-        string? setupKey = null)
+        string? setupKey = null,
+        TimeSpan? tokenLifespan = null)
     {
         _fileDatabase = databasePath is not null;
         _environment = environment;
         _setupKey = setupKey;
+        _tokenLifespan = tokenLifespan;
         _connection = new SqliteConnection(new SqliteConnectionStringBuilder
         {
             DataSource = databasePath ?? ":memory:",
@@ -49,6 +52,9 @@ public sealed class SecurityWebApplicationFactory : WebApplicationFactory<Progra
                 else
                     options.UseSqlite(_connection);
             });
+            if (_tokenLifespan is { } lifespan)
+                services.Configure<DataProtectionTokenProviderOptions>(options =>
+                    options.TokenLifespan = lifespan);
         });
     }
 
@@ -58,7 +64,8 @@ public sealed class SecurityWebApplicationFactory : WebApplicationFactory<Progra
             configuration.AddInMemoryCollection(new Dictionary<string, string?>
             {
                 ["ConnectionStrings:DefaultConnection"] = _connection.ConnectionString,
-                ["InitialSetup:Key"] = _setupKey
+                ["InitialSetup:Key"] = _setupKey,
+                ["PublicOrigin"] = "https://localhost"
             }));
         return base.CreateHost(builder);
     }
