@@ -31,3 +31,7 @@ How do admins create user accounts? My preposition for now:
 4. The account form cannot accept a role supplied by the browser.
 5. The first admin account is created through a controlled, one-time setup process, with no password committed.
 
+The app does not send account invitations by email.
+An admin manually shares a short-lived, single-use setup link outside the app.
+The student chooses their own password through that link.
+Possession of this link activates the account; it does not verify email ownership.

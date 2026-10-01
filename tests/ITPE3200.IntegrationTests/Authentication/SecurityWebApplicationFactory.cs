@@ -46,6 +46,31 @@ public sealed class SecurityWebApplicationFactory : WebApplicationFactory<Progra
                 string.Join("; ", result.Errors.Select(error => error.Description)));
     }
 
+    public async Task CreateAdminAsync(string email, string password)
+{
+    await CreateStudentAsync(email, password);
+
+    using var scope = Services.CreateScope();
+    var roles = scope.ServiceProvider.GetRequiredService<RoleManager<IdentityRole>>();
+    var users = scope.ServiceProvider.GetRequiredService<UserManager<IdentityUser>>();
+
+    if (!await roles.RoleExistsAsync("Admin"))
+    {
+        var roleResult = await roles.CreateAsync(new IdentityRole("Admin"));
+        if (!roleResult.Succeeded)
+            throw new InvalidOperationException(
+                string.Join("; ", roleResult.Errors.Select(error => error.Description)));
+    }
+
+    var user = await users.FindByEmailAsync(email)
+        ?? throw new InvalidOperationException("Test admin was not created.");
+
+    var result = await users.AddToRoleAsync(user, "Admin");
+    if (!result.Succeeded)
+        throw new InvalidOperationException(
+            string.Join("; ", result.Errors.Select(error => error.Description)));
+}
+
     protected override void Dispose(bool disposing)
     {
         if (disposing)

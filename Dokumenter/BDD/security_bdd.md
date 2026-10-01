@@ -33,3 +33,18 @@ SEC-08  Given a signed-in student
 SEC-09  Given a visitor
         When they submit the logout request directly
         Then they are sent to login
+
+SEC-10  Given a visitor
+        When they submit the create-account request
+        Then they are sent to login and no account is created
+
+SEC-11  Given an admin
+        When they submit account creation without a valid antiforgery token
+        Then the request is rejected and no account is created
+
+SEC-12  Given an admin
+        When they create a student account and supply additional role,
+             password, or email-confirmation fields
+        Then those fields are ignored
+        And the account has no roles, no password, and an unconfirmed email
+
