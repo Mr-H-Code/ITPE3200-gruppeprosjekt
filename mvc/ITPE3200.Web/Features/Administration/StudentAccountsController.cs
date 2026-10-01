@@ -6,7 +6,9 @@ namespace ITPE3200.Web.Features.Administration;
 
 [Authorize(Policy = "AdminOnly")]
 [Route("admin/accounts")]
-public sealed class StudentAccountsController(UserManager<IdentityUser> users) : Controller
+[ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
+public sealed class StudentAccountsController(
+    UserManager<IdentityUser> users, IConfiguration configuration) : Controller
 {
     [HttpGet("create")]
     public IActionResult Create() => View(new CreateStudentInput());
@@ -18,11 +20,24 @@ public sealed class StudentAccountsController(UserManager<IdentityUser> users) :
             return View(input);
 
         var email = input.Email.Trim();
-        var result = await users.CreateAsync(new IdentityUser
+        var user = await users.FindByEmailAsync(email);
+        IdentityResult result;
+
+        if (user is null)
         {
-            UserName = email,
-            Email = email
-        });
+            user = new IdentityUser { UserName = email, Email = email };
+            result = await users.CreateAsync(user);
+        }
+        else
+        {
+            if (await users.HasPasswordAsync(user))
+            {
+                ModelState.AddModelError(string.Empty, "This account already has a password.");
+                return View(input);
+            }
+
+            result = await users.UpdateSecurityStampAsync(user);
+        }
 
         if (!result.Succeeded)
         {
@@ -32,7 +47,12 @@ public sealed class StudentAccountsController(UserManager<IdentityUser> users) :
             return View(input);
         }
 
-        TempData["StatusMessage"] = "Student account created.";
-        return RedirectToAction(nameof(Create));
+        var token = await users.GeneratePasswordResetTokenAsync(user);
+        var path = Url.Action("Index", "Activation", new { userId = user.Id, token })
+            ?? throw new InvalidOperationException("Activation route is missing.");
+        var link = new Uri(new Uri(configuration["PublicOrigin"]!), path).AbsoluteUri;
+
+        Response.Headers["Referrer-Policy"] = "no-referrer";
+        return View("Created", new StudentSetupLink(email, link));
     }
 }

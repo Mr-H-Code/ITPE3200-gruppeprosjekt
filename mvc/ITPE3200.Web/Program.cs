@@ -8,6 +8,14 @@ using ITPE3200.Web.Features.Authentication.Setup;
 
 var builder = WebApplication.CreateBuilder(args);
 
+if (!Uri.TryCreate(builder.Configuration["PublicOrigin"], UriKind.Absolute, out var publicOrigin) ||
+    publicOrigin.Scheme != Uri.UriSchemeHttps ||
+    publicOrigin.UserInfo.Length != 0 || publicOrigin.AbsolutePath != "/" ||
+    publicOrigin.Query.Length != 0 || publicOrigin.Fragment.Length != 0)
+{
+    throw new InvalidOperationException("PublicOrigin must be an HTTPS origin, such as https://localhost:7207.");
+}
+
 var connectionString = builder.Configuration.GetConnectionString("DefaultConnection")
     ?? throw new InvalidOperationException("Connection string 'DefaultConnection' is missing.");
 
@@ -37,6 +45,9 @@ builder.Services.AddIdentity<IdentityUser, IdentityRole>(options =>
     })
     .AddEntityFrameworkStores<ApplicationDbContext>()
     .AddDefaultTokenProviders();
+
+builder.Services.Configure<DataProtectionTokenProviderOptions>(options =>
+    options.TokenLifespan = TimeSpan.FromHours(1));
 
 builder.Services.ConfigureApplicationCookie(options =>
 {
