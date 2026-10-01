@@ -204,6 +204,112 @@ public sealed class AuthenticationBoundaryTests
         Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
     }
 
+    [Theory]
+    [InlineData(false, "/account/login")]
+    [InlineData(true, "/account/denied")]
+    public async Task Non_admin_cannot_open_or_submit_account_creation(
+        bool signedIn, string redirectPath)
+    {
+        await using var factory = new SecurityWebApplicationFactory();
+        using var client = CreateClient(factory);
+        await factory.CreateStudentAsync(Email, Password);
+
+        if (signedIn)
+        {
+            using var loginResponse = await PostLoginAsync(client, Email, Password);
+            Assert.Equal(HttpStatusCode.Redirect, loginResponse.StatusCode);
+        }
+
+        using var page = await client.GetAsync("/admin/accounts/create");
+        Assert.Equal(HttpStatusCode.Redirect, page.StatusCode);
+        Assert.Equal(redirectPath, page.Headers.Location?.AbsolutePath);
+
+        var html = await client.GetStringAsync(
+            signedIn ? "/dashboard" : "/account/login");
+
+        using var response = await client.PostAsync("/admin/accounts/create",
+            new FormUrlEncodedContent(new Dictionary<string, string>
+            {
+                ["Email"] = "new.student@example.test",
+                ["__RequestVerificationToken"] = ReadAntiforgeryToken(html)
+            }));
+
+        Assert.Equal(HttpStatusCode.Redirect, response.StatusCode);
+        Assert.Equal(redirectPath, response.Headers.Location?.AbsolutePath);
+
+        using var scope = factory.Services.CreateScope();
+        var users = scope.ServiceProvider.GetRequiredService<UserManager<IdentityUser>>();
+        Assert.Null(await users.FindByEmailAsync("new.student@example.test"));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Admin_creates_only_an_inactive_standard_account(bool forgedFields)
+    {
+        await using var factory = new SecurityWebApplicationFactory();
+        using var client = CreateClient(factory);
+        const string adminEmail = "admin@example.test";
+
+        await factory.CreateAdminAsync(adminEmail, Password);
+        using var loginResponse = await PostLoginAsync(client, adminEmail, Password);
+        Assert.Equal(HttpStatusCode.Redirect, loginResponse.StatusCode);
+
+        var html = await client.GetStringAsync("/admin/accounts/create");
+        var form = new Dictionary<string, string>
+        {
+            ["Email"] = "new.student@example.test",
+            ["__RequestVerificationToken"] = ReadAntiforgeryToken(html)
+        };
+
+        if (forgedFields)
+        {
+            form["Role"] = "Admin";
+            form["EmailConfirmed"] = "true";
+            form["Password"] = Password;
+        }
+
+        using var response = await client.PostAsync("/admin/accounts/create",
+            new FormUrlEncodedContent(form));
+
+        Assert.Equal(HttpStatusCode.Redirect, response.StatusCode);
+        Assert.Equal("/admin/accounts/create", response.Headers.Location?.OriginalString);
+
+        using var scope = factory.Services.CreateScope();
+        var users = scope.ServiceProvider.GetRequiredService<UserManager<IdentityUser>>();
+        var student = await users.FindByEmailAsync("new.student@example.test");
+
+        Assert.NotNull(student);
+        Assert.Equal(student.Email, student.UserName);
+        Assert.False(student.EmailConfirmed);
+        Assert.False(await users.HasPasswordAsync(student));
+        Assert.Empty(await users.GetRolesAsync(student));
+    }
+
+    [Fact]
+    public async Task Account_creation_without_antiforgery_token_creates_no_account()
+    {
+        await using var factory = new SecurityWebApplicationFactory();
+        using var client = CreateClient(factory);
+        const string adminEmail = "admin@example.test";
+
+        await factory.CreateAdminAsync(adminEmail, Password);
+        using var loginResponse = await PostLoginAsync(client, adminEmail, Password);
+        Assert.Equal(HttpStatusCode.Redirect, loginResponse.StatusCode);
+
+        using var response = await client.PostAsync("/admin/accounts/create",
+            new FormUrlEncodedContent(new Dictionary<string, string>
+            {
+                ["Email"] = "new.student@example.test"
+            }));
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+
+        using var scope = factory.Services.CreateScope();
+        var users = scope.ServiceProvider.GetRequiredService<UserManager<IdentityUser>>();
+        Assert.Null(await users.FindByEmailAsync("new.student@example.test"));
+    }
+
     private static HttpClient CreateClient(SecurityWebApplicationFactory factory) =>
         factory.CreateClient(new WebApplicationFactoryClientOptions
         {
