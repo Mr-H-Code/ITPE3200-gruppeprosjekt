@@ -1,0 +1,23 @@
+@model ITPE3200.Web.Features.Administration.CreateStudentInput
+@{
+    ViewData["Title"] = "Create student account";
+}
+
+<h1>Create student account</h1>
+
+@if (TempData["StatusMessage"] is string message)
+{
+    <p role="status">@message</p>
+}
+
+<form asp-controller="StudentAccounts" asp-action="Create" method="post">
+    <div asp-validation-summary="All" class="text-danger"></div>
+
+    <div class="mb-3">
+        <label asp-for="Email" class="form-label"></label>
+        <input asp-for="Email" class="form-control" autocomplete="off" />
+        <span asp-validation-for="Email" class="text-danger"></span>
+    </div>
+
+    <button type="submit" class="btn btn-primary">Create account</button>
+</form>
