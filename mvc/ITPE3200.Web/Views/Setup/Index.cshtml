@@ -1,0 +1,35 @@
+@model ITPE3200.Web.Features.Authentication.Setup.InitialAdminInput
+@{
+    ViewData["Title"] = "Create administrator account";
+}
+
+<h1>Create administrator account</h1>
+
+<form asp-controller="Setup" asp-action="Index" method="post">
+    <div asp-validation-summary="All" class="text-danger"></div>
+
+    <div class="mb-3">
+        <label asp-for="Email" class="form-label"></label>
+        <input asp-for="Email" class="form-control" autocomplete="username" />
+    </div>
+
+    <div class="mb-3">
+        <label asp-for="Password" class="form-label"></label>
+        <input asp-for="Password" class="form-control" autocomplete="new-password" />
+    </div>
+
+    <div class="mb-3">
+        <label asp-for="ConfirmPassword" class="form-label">Confirm password</label>
+        <input asp-for="ConfirmPassword" class="form-control" autocomplete="new-password" />
+    </div>
+
+    @if (ViewData["RequiresSetupKey"] is true)
+    {
+        <div class="mb-3">
+            <label asp-for="SetupKey" class="form-label">Setup key</label>
+            <input asp-for="SetupKey" class="form-control" autocomplete="off" />
+        </div>
+    }
+
+    <button type="submit" class="btn btn-primary">Create administrator</button>
+</form>
