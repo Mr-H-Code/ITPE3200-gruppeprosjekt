@@ -1,0 +1,15 @@
+@model ITPE3200.Web.Features.Administration.StudentSetupLink
+@{
+    ViewData["Title"] = "Setup link ready";
+}
+
+<h1>Setup link ready</h1>
+<p>Share this link privately with @Model.Email outside the app.
+    It expires after one hour and can be used once.</p>
+<p>The student chooses their own password.</p>
+
+<label for="setup-link" class="form-label">Setup link</label>
+<input id="setup-link" class="form-control" type="text" readonly value="@Model.Url" />
+
+<p class="mt-3">If the link expires or is lost, return here and issue a new link for the same email.</p>
+<a asp-controller="StudentAccounts" asp-action="Create">Back to student account setup</a>

@@ -1,14 +1,12 @@
 @model ITPE3200.Web.Features.Administration.CreateStudentInput
 @{
-    ViewData["Title"] = "Create student account";
+    ViewData["Title"] = "Student account setup";
 }
 
-<h1>Create student account</h1>
+<h1>Student account setup</h1>
 
-@if (TempData["StatusMessage"] is string message)
-{
-    <p role="status">@message</p>
-}
+<p>Enter the student's email to create their account and issue a setup link.
+    For an account without a password, this issues a replacement link and invalidates the previous one.</p>
 
 <form asp-controller="StudentAccounts" asp-action="Create" method="post">
     <div asp-validation-summary="All" class="text-danger"></div>
@@ -19,5 +17,5 @@
         <span asp-validation-for="Email" class="text-danger"></span>
     </div>
 
-    <button type="submit" class="btn btn-primary">Create account</button>
+    <button type="submit" class="btn btn-primary">Issue setup link</button>
 </form>
