@@ -71,3 +71,46 @@ SEC-17  Given a production installation
 SEC-18  Given initial setup is available
         When its POST lacks a valid antiforgery token
         Then the request is rejected and nothing is created
+
+
+
+SEC-19  Given a student account without a password
+        When the student submits a valid setup link and valid password
+        Then their password is set
+        And the account remains standard with an unconfirmed email
+        And they can sign in through the normal login page
+
+SEC-20  Given an invalid, expired, missing, or mismatched setup link
+        When someone opens or submits it
+        Then the same generic link error is shown
+        And no password is set
+
+SEC-21  Given a setup link has already been used
+        When someone submits it again
+        Then the password remains unchanged
+
+SEC-22  Given an account without a password
+        When an admin issues a replacement setup link
+        Then the previous link becomes invalid
+        And the replacement link activates the same account
+
+SEC-23  Given a valid setup link
+        When the chosen password is invalid or confirmation differs
+        Then no password is set
+        And the link remains usable
+
+SEC-24  Given a valid setup link
+        When its POST lacks a valid antiforgery token
+        Then the request is rejected and no password is set
+
+SEC-25  Given two concurrent submissions of the same valid setup link
+        When both attempt to set different passwords
+        Then exactly one password is committed
+
+SEC-26  Given an account already has a password
+        When activation is attempted, even with a valid reset token
+        Then activation is rejected and the password remains unchanged
+
+SEC-27  Given an admin request contains a forged hostname
+        When a setup link is issued
+        Then the link uses the configured HTTPS origin
