@@ -55,4 +55,25 @@ Sessions:
 - Role changes affect authorization on the next authenticated request.
 - Normal sign-out clears the current browser's authentication cookie.
 
-Two-factor authentication and passwords resetss after MVP
+MVP scope:
+- This is a controlled assessment MVP using password sign-in.
+- Two-factor authentication (2FA) and forgotten-password recovery are deferred until after the MVP.
+- Activation is first-time password setup only; it cannot recover an account that already has a password.
+- There is no supported in-app recovery process for a forgotten student or administrator password.
+- Session-invalidation tests exercise Identity's reset machinery directly; no password-recovery page is implemented.
+
+Passwords:
+- Newly chosen passwords require at least 15 characters, using Identity's built-in length check.
+- MVC password and confirmation inputs accept at most 128 characters.
+- No uppercase, lowercase, number, or symbol combination is required.
+- Spaces and Unicode are accepted; the app does not trim or truncate passwords.
+- The creation minimum does not prevent sign-in with an existing shorter password.
+
+Authentication request limits:
+- Login, initial setup, and student activation share a budget of 30 requests per connection IP per one-minute fixed window.
+- Both GET and POST requests count; budgets are shared across browsers and these routes within the same app process.
+- Requests above the budget receive HTTP 429, a generic response, and a Retry-After header.
+- Rejected requests do not create sessions or accounts, set passwords, or consume setup links.
+- Dashboard access and sign-out remain available when this budget is exhausted.
+- Identity's separate per-account lockout remains five failed sign-ins for ten minutes.
+- The app does not trust client-supplied forwarding headers to identify an IP.

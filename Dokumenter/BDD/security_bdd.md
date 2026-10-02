@@ -145,3 +145,40 @@ SEC-33  Given a signed-in administrator
 SEC-34  Given an authentication cookie has been tampered with
         When it is submitted to a protected endpoint
         Then no authenticated access is granted
+
+SEC-35  Given initial setup or a valid student activation link
+        When a new password is shorter than 15 or longer than 128 characters
+        Then no administrator or password is created
+        And a valid activation link remains usable
+
+SEC-36  Given a valid student activation link
+        When a 15–128 character passphrase is chosen
+        Then no uppercase, lowercase, number, or symbol combination is required
+        And spaces and Unicode are preserved when signing in
+
+SEC-37  Given an account created under an earlier password policy
+        When its correct existing password is shorter than 15 characters
+        Then it can still sign in
+
+SEC-38  Given an account has a password
+        When login receives a password longer than 128 characters
+        Then no session is created
+        And the password is not checked or counted as a failed sign-in
+
+SEC-39  Given one IP has used 30 authentication requests in the current window
+        When another request reaches login, initial setup, or activation
+        Then it receives HTTP 429 and Retry-After
+        And another browser or forged forwarding headers do not bypass the budget
+        And a different connection IP has its own budget
+
+SEC-40  Given an IP's authentication budget is exhausted
+        When a valid login, initial-setup, or activation POST arrives
+        Then it is rejected without creating a session or account
+        And no password is set or activation token consumed
+
+SEC-41  Given a signed-in student whose IP has exhausted the authentication budget
+        When they browse the dashboard or submit a valid logout
+        Then those actions remain available
+
+
+The MVP has no public password-recovery flow in our MVP stage, SEC-31 waits. recovery and 2FA are deferred.
