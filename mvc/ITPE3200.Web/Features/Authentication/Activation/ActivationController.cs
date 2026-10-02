@@ -1,10 +1,12 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 
 namespace ITPE3200.Web.Features.Authentication.Activation;
 
 [AllowAnonymous]
+[EnableRateLimiting("authentication")]
 [Route("account/activate")]
 [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
 public sealed class ActivationController(UserManager<IdentityUser> users) : Controller

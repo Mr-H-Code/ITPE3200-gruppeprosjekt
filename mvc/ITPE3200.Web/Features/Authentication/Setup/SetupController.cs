@@ -3,11 +3,13 @@ using ITPE3200.Infrastructure.Data;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.EntityFrameworkCore;
 
 namespace ITPE3200.Web.Features.Authentication.Setup;
 
 [AllowAnonymous]
+[EnableRateLimiting("authentication")]
 [Route("setup")]
 [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
 public sealed class SetupController(

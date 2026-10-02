@@ -2,6 +2,7 @@ using ITPE3200.Web.Features.Authentication.Login;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 
 namespace ITPE3200.Web.Features.Authentication;
 
@@ -9,11 +10,13 @@ namespace ITPE3200.Web.Features.Authentication;
 public sealed class AccountController(SignInManager<IdentityUser> signInManager) : Controller
 {
     [AllowAnonymous]
+    [EnableRateLimiting("authentication")]
     [HttpGet("login")]
     public IActionResult Login(string? returnUrl) =>
         View(new LoginInput { ReturnUrl = returnUrl });
 
     [AllowAnonymous]
+    [EnableRateLimiting("authentication")]
     [HttpPost("login")]
     public async Task<IActionResult> Login(LoginInput input)
     {

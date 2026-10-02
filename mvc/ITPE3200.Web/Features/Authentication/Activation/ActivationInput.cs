@@ -10,9 +10,9 @@ public sealed class ActivationInput
     [Required]
     public string Token { get; set; } = "";
 
-    [Required, DataType(DataType.Password)]
+    [Required, StringLength(128), DataType(DataType.Password)]
     public string Password { get; set; } = "";
 
-    [Required, DataType(DataType.Password), Compare(nameof(Password))]
+    [Required, StringLength(128), DataType(DataType.Password), Compare(nameof(Password))]
     public string ConfirmPassword { get; set; } = "";
 }
