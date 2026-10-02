@@ -128,7 +128,7 @@ SEC-30  Given an account has existing login sessions
         Then those sessions require login on their next request
 
 SEC-31  Given a signed-in account
-        When its password is successfully reset
+        When its password is reset through Identity in the test fixture
         Then its existing session is rejected on the next request
         And its old password no longer works
         And its new password allows sign-in
@@ -181,4 +181,44 @@ SEC-41  Given a signed-in student whose IP has exhausted the authentication budg
         Then those actions remain available
 
 
-The MVP has no public password-recovery flow in our MVP stage, SEC-31 waits. recovery and 2FA are deferred.
+SEC-31 is already covered through Identity directly; it is a session-invalidation
+scenario. The MVP has no public password-recovery flow. Recovery and 2FA are deferred.
+
+SEC-42  Given the current MVC application
+        When its anonymous action metadata is reviewed
+        Then only Home.Index, Home.Privacy, Home.Error, Account.Login,
+             Setup.Index, and Activation.Index are anonymous MVC actions
+        And published static assets are a separate public exception
+
+SEC-43  Given a new MVC action without an authorization attribute
+        When a visitor requests it
+        Then they are sent to login
+        And a signed-in student can reach an ordinary authenticated action
+
+SEC-44  Given a request routed to a MVC controller action
+        When a page, redirect, closed-setup response, antiforgery rejection,
+             rate-limit rejection, or handled Production error is returned
+        Then its response forbids caching and sends no referrer
+        And a controller cache attribute cannot weaken that policy
+        And public static assets retain their framework cache policy
+
+SEC-45  Given a visitor opens the login form over HTTPS
+        When its antiforgery cookie is issued
+        Then the cookie is Secure, HttpOnly, and SameSite=Strict
+
+SEC-46  Given initial setup rejects the submitted operator key
+        When the form is returned with its error
+        Then neither the password nor submitted/configured operator key
+             is echoed into the HTML
+
+SEC-47  Given correct login credentials
+        When a local return URL is supplied
+        Then it is used
+        But an external or disguised external URL falls back to the dashboard
+
+SEC-48  Given an exception occurs in Production
+        When the error page is returned
+        Then its body is generic and does not expose exception details
+
+SEC-04 and SEC-05 wait for the booking feature.
+

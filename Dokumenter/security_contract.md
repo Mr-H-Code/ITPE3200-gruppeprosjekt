@@ -12,7 +12,7 @@ Access rules, to be changed later probably as the app grows and features are set
 
 | Action | Visitor | Student | Admin |
 |---|---:|---:|---:|
-| View front page and login | Yes | Yes | Yes |
+| View front page, generic error page, and login | Yes | Yes | Yes |
 | View dashboard, search rooms, browse sessions | No | Yes | Yes |
 | Make a booking | No | Yes | Yes |
 | View or cancel **own booking** | No | Yes | Yes |
@@ -68,6 +68,7 @@ Passwords:
 - No uppercase, lowercase, number, or symbol combination is required.
 - Spaces and Unicode are accepted; the app does not trim or truncate passwords.
 - The creation minimum does not prevent sign-in with an existing shorter password.
+- This pass does not implement a common/compromised-password blocklist or claim full NIST conformance.
 
 Authentication request limits:
 - Login, initial setup, and student activation share a budget of 30 requests per connection IP per one-minute fixed window.
@@ -77,3 +78,29 @@ Authentication request limits:
 - Dashboard access and sign-out remain available when this budget is exhausted.
 - Identity's separate per-account lockout remains five failed sign-ins for ten minutes.
 - The app does not trust client-supplied forwarding headers to identify an IP.
+- The budget is a starting policy for a single-instance assessment MVP. Shared campus IPs, trusted reverse proxies, and multiple instances need deployment-specific review.
+
+Response protection:
+- Responses from selected MVC controller actions use Cache-Control: no-store and Referrer-Policy: no-referrer.
+- This applies to normal pages, redirects, closed setup, antiforgery failures, rate-limit rejections, and handled Production errors.
+- The central response policy runs before rate limiting and sets headers immediately before they are sent.
+- Published static assets retain the framework's cache policy.
+- Antiforgery cookies are Secure, HttpOnly, and SameSite=Strict; hidden form tokens remain required for state-changing requests.
+- Passwords and the initial setup key are not echoed into returned HTML form values.
+- Production exception responses do not expose exception messages, types, or stack traces.
+- Login uses only a valid local return URL; other destinations fall back to the dashboard.
+
+Reviewed anonymous MVC actions:
+- Home.Index, Home.Privacy, and Home.Error.
+- Account.Login (GET and POST).
+- Setup.Index (GET and POST), subject to installation state and the configured operator key outside Development.
+- Activation.Index (GET and POST), subject to a valid, unused setup token.
+- Public static assets are an explicit separate exception.
+- A new MVC action without authorization attributes requires login through the fallback policy.
+- Account creation and link issuance require AdminOnly; normal account forms cannot grant Admin.
+
+BDD scope:
+- SEC-31 already verifies session invalidation by exercising Identity's password-reset machinery in a test fixture. It does not promise an implemented recovery page.
+- SEC-04 and SEC-05 require the actual booking feature before they can be verified.
+- Booking ownership, session participation, and room-management authorization remain Stage 3.4 work on the feature endpoints.
+
