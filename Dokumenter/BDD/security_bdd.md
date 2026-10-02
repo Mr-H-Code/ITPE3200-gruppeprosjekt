@@ -114,3 +114,34 @@ SEC-26  Given an account already has a password
 SEC-27  Given an admin request contains a forged hostname
         When a setup link is issued
         Then the link uses the configured HTTPS origin
+
+SEC-28  Given a successful sign-in
+        When the authentication cookie is issued
+        Then it is Secure, HttpOnly, SameSite=Lax, and nonpersistent
+
+SEC-29  Given a newly issued login session
+        When more than one hour passes, with or without browsing
+        Then the dashboard requires login again
+
+SEC-30  Given an account has existing login sessions
+        When its security stamp changes
+        Then those sessions require login on their next request
+
+SEC-31  Given a signed-in account
+        When its password is successfully reset
+        Then its existing session is rejected on the next request
+        And its old password no longer works
+        And its new password allows sign-in
+
+SEC-32  Given a signed-in account
+        When that account is deleted
+        Then its existing session is rejected on the next request
+
+SEC-33  Given a signed-in administrator
+        When their Admin role is removed
+        Then their next admin request is denied
+        And ordinary authenticated access remains available
+
+SEC-34  Given an authentication cookie has been tampered with
+        When it is submitted to a protected endpoint
+        Then no authenticated access is granted

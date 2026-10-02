@@ -43,3 +43,16 @@ Student activation:
 - Successful activation sets the student's password without assigning roles
   or confirming email ownership.
 - The student signs in through the normal login page afterward.
+
+
+Sessions:
+- Newly issued login sessions expire one hour after sign-in.
+- Browsing does not extend that deadline.
+- Authentication cookies are Secure, HttpOnly, SameSite=Lax,
+  and nonpersistent browser cookies.
+- Password resets, security-stamp changes, and account deletion
+  invalidate existing sessions on their next authenticated request.
+- Role changes affect authorization on the next authenticated request.
+- Normal sign-out clears the current browser's authentication cookie.
+
+Two-factor authentication and passwords resetss after MVP
