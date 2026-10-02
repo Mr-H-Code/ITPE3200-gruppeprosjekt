@@ -11,7 +11,6 @@ namespace ITPE3200.Web.Features.Authentication.Setup;
 [AllowAnonymous]
 [EnableRateLimiting("authentication")]
 [Route("setup")]
-[ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
 public sealed class SetupController(
     ApplicationDbContext db,
     UserManager<IdentityUser> users,

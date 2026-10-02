@@ -6,7 +6,6 @@ namespace ITPE3200.Web.Features.Administration;
 
 [Authorize(Policy = "AdminOnly")]
 [Route("admin/accounts")]
-[ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
 public sealed class StudentAccountsController(
     UserManager<IdentityUser> users, IConfiguration configuration) : Controller
 {
@@ -52,7 +51,6 @@ public sealed class StudentAccountsController(
             ?? throw new InvalidOperationException("Activation route is missing.");
         var link = new Uri(new Uri(configuration["PublicOrigin"]!), path).AbsoluteUri;
 
-        Response.Headers["Referrer-Policy"] = "no-referrer";
         return View("Created", new StudentSetupLink(email, link));
     }
 }

@@ -8,13 +8,11 @@ namespace ITPE3200.Web.Features.Authentication.Activation;
 [AllowAnonymous]
 [EnableRateLimiting("authentication")]
 [Route("account/activate")]
-[ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
 public sealed class ActivationController(UserManager<IdentityUser> users) : Controller
 {
     [HttpGet]
     public async Task<IActionResult> Index(string? userId, string? token)
     {
-        Response.Headers["Referrer-Policy"] = "no-referrer";
         if (await FindPendingUserAsync(userId, token) is null)
             return InvalidLink();
 
@@ -24,7 +22,6 @@ public sealed class ActivationController(UserManager<IdentityUser> users) : Cont
     [HttpPost]
     public async Task<IActionResult> Index(ActivationInput input)
     {
-        Response.Headers["Referrer-Policy"] = "no-referrer";
         var user = await FindPendingUserAsync(input.UserId, input.Token);
         if (user is null)
             return InvalidLink();

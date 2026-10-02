@@ -5,6 +5,7 @@ using ITPE3200.Infrastructure.Data;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Mvc.Controllers;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using ITPE3200.Web.Features.Authentication.Setup;
@@ -110,6 +111,9 @@ builder.Services.AddRateLimiter(options =>
 builder.Services.AddControllersWithViews(options =>
     options.Filters.Add(new AutoValidateAntiforgeryTokenAttribute()));
 
+builder.Services.AddAntiforgery(options =>
+    options.Cookie.SecurePolicy = CookieSecurePolicy.Always);
+
 builder.Services.AddScoped<InitialSetupAccess>();
 
 var app = builder.Build();
@@ -129,6 +133,23 @@ if (!app.Environment.IsDevelopment())
 
 app.UseHttpsRedirection();
 app.UseRouting();
+
+// Apply before rate limiting, so that the rate limiting response is not cached.
+app.Use((context, next) =>
+{
+    if (context.GetEndpoint()?.Metadata.GetMetadata<ControllerActionDescriptor>() is not null)
+    {
+        context.Response.OnStarting(() =>
+        {
+            context.Response.Headers.CacheControl = "no-store";
+            context.Response.Headers["Referrer-Policy"] = "no-referrer";
+            return Task.CompletedTask;
+        });
+    }
+
+    return next(context);
+});
+
 app.UseRateLimiter();
 app.UseAuthentication();
 app.UseAuthorization();
