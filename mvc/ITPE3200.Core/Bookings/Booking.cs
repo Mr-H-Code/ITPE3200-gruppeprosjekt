@@ -1,3 +1,6 @@
+using ITPE3200.Core.Rooms;
+using ITPE3200.Core.Sessions;
+
 namespace ITPE3200.Core.Bookings;
 
 public class Booking
@@ -13,4 +16,8 @@ public class Booking
 	public DateTime StartTime { get; set; }
 
 	public DateTime EndTime { get; set; }
+
+	public Room Room { get; set; } = null!;
+
+	public StudySession StudySession { get; set; } = null!;
 }

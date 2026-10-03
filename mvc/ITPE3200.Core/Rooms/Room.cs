@@ -1,3 +1,6 @@
+using ITPE3200.Core.Bookings;
+using ITPE3200.Core.Sessions;
+
 namespace ITPE3200.Core.Rooms;
 
 public class Room
@@ -11,4 +14,9 @@ public class Room
 	public int Capacity { get; set; }
 
 	public bool IsAvailable { get; set; }
+
+	public ICollection<Booking> Bookings { get; set; } = new List<Booking>();
+
+	public ICollection<StudySession> StudySessions { get; set; } = new List<StudySession>();
 }
+

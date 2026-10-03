@@ -46,7 +46,7 @@ public sealed class DashboardController : Controller
                     StartTime = startTime,
                     EndTime = endTime,
                     RoomId = 1,
-                    CreatedByUserId = 1
+                    CreatedByUserId = "hei"
                 }
             ],
             Bookings =
