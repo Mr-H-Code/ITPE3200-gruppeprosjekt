@@ -23,20 +23,16 @@ public sealed class DashboardController : Controller
                 {
                     RoomId = 1,
                     Name = "Room A",
-                    Building = "Main Building",
                     Floor = 1,
                     Capacity = 6,
-                    HasProjector = true,
                     IsAvailable = true
                 },
                 new Room
                 {
                     RoomId = 2,
                     Name = "Room B",
-                    Building = "Main Building",
                     Floor = 2,
                     Capacity = 8,
-                    HasProjector = false,
                     IsAvailable = false
                 }
             ],
