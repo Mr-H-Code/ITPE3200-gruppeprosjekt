@@ -15,4 +15,6 @@ public class StudySession
 	public int RoomId { get; set; }
 
 	public int CreatedByUserId { get; set; }
+
+	public int AllowParticipants { get; set; }
 }
