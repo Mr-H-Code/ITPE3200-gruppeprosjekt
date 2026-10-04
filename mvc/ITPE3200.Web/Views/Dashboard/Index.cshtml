@@ -13,10 +13,8 @@
         {
             <div class="card mb-2 p-2">
                 <strong>@room.Name</strong><br />
-                Building: @room.Building<br />
                 Floor: @room.Floor<br />
                 Capacity: @room.Capacity<br />
-                Projector: @(room.HasProjector ? "Yes" : "No")<br />
                 Available: @(room.IsAvailable ? "Yes" : "No")
             </div>
         }
