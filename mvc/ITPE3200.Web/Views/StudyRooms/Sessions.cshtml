@@ -1,0 +1,26 @@
+@{
+    ViewData["Title"] = "Study Sessions";
+}
+
+<link rel="stylesheet" href="/css/studyrooms.css?v=1" />
+
+<div class="sessions-page">
+
+    <div class="sessions-header">
+        <div>
+            <h1>Open study sessions</h1>
+            <p>Available study sessions will appear here.</p>
+        </div>
+
+        <a asp-controller="StudyRooms"
+           asp-action="Index"
+           class="back-button">
+            Back
+        </a>
+    </div>
+
+    <div class="session-card">
+        <p>No open study sessions yet.</p>
+    </div>
+
+</div>

@@ -2,7 +2,7 @@
 ### Kjøre det vi har nå lokalt
 
 ```bash
-dotnet restore
+dotnet restore 
 dotnet dev-certs https --trust
 dotnet run --project mvc/ITPE3200.Web/ITPE3200.Web.csproj --launch-profile https
 ```
