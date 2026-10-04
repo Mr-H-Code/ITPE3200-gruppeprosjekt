@@ -1,30 +1,17 @@
+@model ITPE3200.Core.Bookings.Booking
 @{
     ViewData["Title"] = "Booking Details";
 }
-
-<link rel="stylesheet" href="/css/studyrooms.css?v=1" />
-
+<link rel="stylesheet" href="~/css/studyrooms.css" asp-append-version="true" />
 <div class="details-page">
-
     <div class="details-card">
-
         <div class="details-header">
-            <div>
-                <h1>Booking details</h1>
-                <p>Details for the selected booking will appear here.</p>
-            </div>
-
-            <a asp-controller="StudyRooms"
-               asp-action="MyBookings"
-               class="back-button">
-                Back
-            </a>
+            <h1>Booking details</h1>
+            <a asp-action="MyBookings" class="back-button">My bookings</a>
         </div>
-
-        <div class="details-empty">
-            <p>No booking selected.</p>
+        <partial name="_BookingSummary" model="Model" />
+        <div class="booking-buttons">
+            <a asp-action="Delete" asp-route-id="@Model.BookingId" class="back-button">Cancel booking</a>
         </div>
-
     </div>
-
 </div>

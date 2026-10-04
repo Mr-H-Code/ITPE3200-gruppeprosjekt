@@ -1,0 +1,30 @@
+@{
+    ViewData["Title"] = "Booking Details";
+}
+
+<link rel="stylesheet" href="/css/studyrooms.css?v=1" />
+
+<div class="details-page">
+
+    <div class="details-card">
+
+        <div class="details-header">
+            <div>
+                <h1>Booking details</h1>
+                <p>Details for the selected booking will appear here.</p>
+            </div>
+
+            <a asp-controller="StudyRooms"
+               asp-action="MyBookings"
+               class="back-button">
+                Back
+            </a>
+        </div>
+
+        <div class="details-empty">
+            <p>No booking selected.</p>
+        </div>
+
+    </div>
+
+</div>

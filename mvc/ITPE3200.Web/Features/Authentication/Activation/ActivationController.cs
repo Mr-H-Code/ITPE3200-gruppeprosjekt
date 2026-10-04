@@ -2,6 +2,8 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
+using Microsoft.Data.Sqlite;
+using Microsoft.EntityFrameworkCore;
 
 namespace ITPE3200.Web.Features.Authentication.Activation;
 
@@ -29,7 +31,17 @@ public sealed class ActivationController(UserManager<IdentityUser> users) : Cont
         if (!ModelState.IsValid)
             return View(input);
 
-        var result = await users.ResetPasswordAsync(user, input.Token, input.Password);
+        IdentityResult result;
+        try
+        {
+            result = await users.ResetPasswordAsync(user, input.Token, input.Password);
+        }
+        catch (DbUpdateException exception) when (
+            exception.InnerException is SqliteException { SqliteErrorCode: 5 or 6 })
+        {
+            // SQLite may report the competing write as busy instead of an Identity concurrency failure.
+            return InvalidLink();
+        }
         if (!result.Succeeded)
         {
             if (result.Errors.Any(error => error.Code is "InvalidToken" or "ConcurrencyFailure"))

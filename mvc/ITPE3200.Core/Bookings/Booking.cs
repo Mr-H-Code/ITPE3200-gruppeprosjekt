@@ -9,7 +9,7 @@ public class Booking
 	public int BookingId { get; set; }
 
 	[Required]
-	public int UserId { get; set; }
+	public string UserId { get; set; } = string.Empty;
 
 	public int RoomId { get; set; }
 
