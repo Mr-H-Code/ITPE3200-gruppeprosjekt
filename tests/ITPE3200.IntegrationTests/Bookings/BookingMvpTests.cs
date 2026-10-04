@@ -1,0 +1,381 @@
+using System.Globalization;
+using System.Net;
+using ITPE3200.Core.Bookings;
+using ITPE3200.Core.Rooms;
+using ITPE3200.Infrastructure.Data;
+using ITPE3200.IntegrationTests.Authentication;
+using Microsoft.AspNetCore.Identity;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using static ITPE3200.IntegrationTests.Authentication.SecurityTestHelpers;
+
+namespace ITPE3200.IntegrationTests.Bookings;
+
+public sealed class BookingMvpTests
+{
+    private const string Email = "owner@example.test";
+    private const string Password = "a long booking test password";
+    private static DateOnly FutureDate => DateOnly.FromDateTime(DateTime.Today.AddDays(7));
+
+    [Fact]
+    public async Task Startup_seeds_twenty_rooms_and_dashboard_renders_database_values()
+    {
+        await using var factory = new SecurityWebApplicationFactory();
+        using var client = await SignInAsync(factory);
+        var html = await client.GetStringAsync("/dashboard");
+        Assert.Contains("<h3>A101</h3>", html);
+        Assert.Contains("<h3>D405</h3>", html);
+        using var scope = factory.Services.CreateScope();
+        var rooms = await scope.ServiceProvider.GetRequiredService<ApplicationDbContext>().Rooms.ToListAsync();
+        Assert.Equal(20, rooms.Count);
+        Assert.Equal(20, rooms.Select(room => room.Name).Distinct().Count());
+        Assert.All(rooms, room => Assert.True(room.IsAvailable));
+        Assert.Equal(12, rooms.Single(room => room.Name == "D405").Capacity);
+    }
+
+    [Fact]
+    public async Task Restart_preserves_rooms_and_bookings_and_restores_only_missing_seed_rooms()
+    {
+        using var file = new TempDatabase();
+        int bookingId;
+        await using (var first = new SecurityWebApplicationFactory(file.Path))
+        {
+            using var client = await SignInAsync(first);
+            using var response = await BookAsync(client);
+            Assert.Equal(HttpStatusCode.Redirect, response.StatusCode);
+            using var scope = first.Services.CreateScope();
+            var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+            bookingId = (await db.Bookings.SingleAsync()).BookingId;
+            var existing = await db.Rooms.SingleAsync(room => room.Name == "A101");
+            existing.Capacity = 99;
+            existing.IsAvailable = false;
+            db.Rooms.Remove(await db.Rooms.SingleAsync(room => room.Name == "A102"));
+            db.Rooms.Add(new Room { Name = "Custom room", Floor = 5, Capacity = 15, IsAvailable = true });
+            await db.SaveChangesAsync();
+        }
+        await using var restarted = new SecurityWebApplicationFactory(file.Path);
+        using var visitor = CreateClient(restarted);
+        using var login = await PostLoginAsync(visitor, Email, Password);
+        Assert.Equal(HttpStatusCode.Redirect, login.StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await visitor.GetAsync($"/StudyRooms/Details/{bookingId}")).StatusCode);
+        using var restartedScope = restarted.Services.CreateScope();
+        var restartedDb = restartedScope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+        Assert.Equal(21, await restartedDb.Rooms.CountAsync());
+        Assert.Equal(99, (await restartedDb.Rooms.SingleAsync(room => room.Name == "A101")).Capacity);
+        Assert.False((await restartedDb.Rooms.SingleAsync(room => room.Name == "A101")).IsAvailable);
+        Assert.Equal(1, await restartedDb.Rooms.CountAsync(room => room.Name == "A102"));
+        Assert.Equal(1, await restartedDb.Bookings.CountAsync());
+    }
+
+    [Fact]
+    public async Task Create_persists_matching_session_and_booking_and_shows_details_and_list()
+    {
+        await using var factory = new SecurityWebApplicationFactory();
+        using var client = await SignInAsync(factory);
+        using var response = await BookAsync(client);
+        Assert.Equal(HttpStatusCode.Redirect, response.StatusCode);
+        using var scope = factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+        var booking = await db.Bookings.Include(booking => booking.StudySession).SingleAsync();
+        var user = await db.Users.SingleAsync(user => user.Email == Email);
+        Assert.Equal(user.Id, booking.UserId);
+        Assert.Equal(user.Id, booking.StudySession.CreatedByUserId);
+        Assert.Equal(booking.RoomId, booking.StudySession.RoomId);
+        Assert.Equal(booking.StartTime, booking.StudySession.StartTime);
+        Assert.Equal(booking.EndTime, booking.StudySession.EndTime);
+        Assert.Equal(0, booking.StudySession.AllowParticipants);
+        Assert.Equal("Exam preparation", booking.StudySession.Title);
+        Assert.Equal("ITPE3200", booking.StudySession.Subject);
+        var details = await client.GetStringAsync(response.Headers.Location!);
+        Assert.Contains("A101", details);
+        Assert.Contains("Exam preparation", details);
+        Assert.Contains("08:00 - 10:00", details);
+        Assert.Contains(FutureDate.ToString("yyyy-MM-dd"), details);
+        Assert.Contains("Exam preparation", await client.GetStringAsync("/StudyRooms/MyBookings"));
+    }
+
+    [Theory]
+    [InlineData(0, 120, true)]
+    [InlineData(30, 90, true)]
+    [InlineData(-60, 180, true)]
+    [InlineData(-60, 60, true)]
+    [InlineData(60, 180, true)]
+    [InlineData(120, 240, false)]
+    [InlineData(-120, 0, false)]
+    public async Task Overlap_rule_handles_identical_contained_covering_and_adjacent_intervals(
+        int existingStartOffset, int existingEndOffset, bool overlaps)
+    {
+        await using var factory = new SecurityWebApplicationFactory();
+        using var client = await SignInAsync(factory);
+        using var first = await BookAsync(client);
+        Assert.Equal(HttpStatusCode.Redirect, first.StatusCode);
+        var requestedStart = FutureDate.ToDateTime(new TimeOnly(8, 0));
+        using (var scope = factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+            var existing = await db.Bookings.Include(booking => booking.StudySession).SingleAsync();
+            existing.StartTime = existing.StudySession.StartTime = requestedStart.AddMinutes(existingStartOffset);
+            existing.EndTime = existing.StudySession.EndTime = requestedStart.AddMinutes(existingEndOffset);
+            await db.SaveChangesAsync();
+        }
+        using var second = await BookAsync(client);
+        Assert.Equal(overlaps ? HttpStatusCode.OK : HttpStatusCode.Redirect, second.StatusCode);
+        if (overlaps)
+        {
+            var html = await second.Content.ReadAsStringAsync();
+            Assert.Contains("already booked", html);
+            Assert.Contains("Exam preparation", html);
+            Assert.Contains("A101", html); // Room options are reloaded after validation failure.
+        }
+        using var verification = factory.Services.CreateScope();
+        var verifyDb = verification.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+        Assert.Equal(overlaps ? 1 : 2, await verifyDb.Bookings.CountAsync());
+        Assert.Equal(overlaps ? 1 : 2, await verifyDb.StudySessions.CountAsync());
+    }
+
+    [Fact]
+    public async Task Another_room_or_another_slot_can_be_booked()
+    {
+        await using var factory = new SecurityWebApplicationFactory();
+        using var client = await SignInAsync(factory);
+        using var first = await BookAsync(client);
+        using var anotherRoom = await BookAsync(client, roomId: 2);
+        using var anotherSlot = await BookAsync(client, slot: 2);
+        Assert.Equal(HttpStatusCode.Redirect, first.StatusCode);
+        Assert.Equal(HttpStatusCode.Redirect, anotherRoom.StatusCode);
+        Assert.Equal(HttpStatusCode.Redirect, anotherSlot.StatusCode);
+        using var scope = factory.Services.CreateScope();
+        Assert.Equal(3, await scope.ServiceProvider.GetRequiredService<ApplicationDbContext>().Bookings.CountAsync());
+    }
+
+    [Theory]
+    [InlineData("RoomId", "0")]
+    [InlineData("RoomId", "999999")]
+    [InlineData("Date", "")]
+    [InlineData("Date", "not-a-date")]
+    [InlineData("Date", "2000-01-01")]
+    [InlineData("TimeSlot", "")]
+    [InlineData("TimeSlot", "6")]
+    [InlineData("TimeSlot", "not-a-slot")]
+    [InlineData("Subject", "")]
+    [InlineData("Subject", "   ")]
+    [InlineData("Topic", "")]
+    public async Task Invalid_input_creates_no_booking_or_session(string field, string value)
+    {
+        await using var factory = new SecurityWebApplicationFactory();
+        using var client = await SignInAsync(factory);
+        using var response = await BookAsync(client, overrides: new() { [field] = value });
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Contains("validation-summary-errors", await response.Content.ReadAsStringAsync());
+        await AssertCountsAsync(factory, 0);
+    }
+
+    [Fact]
+    public async Task Overlong_input_is_rejected_and_browser_cannot_choose_owner_or_raw_times()
+    {
+        await using var factory = new SecurityWebApplicationFactory();
+        using var client = await SignInAsync(factory);
+        using var tooLong = await BookAsync(client, overrides: new() { ["Topic"] = new string('x', 101) });
+        Assert.Equal(HttpStatusCode.OK, tooLong.StatusCode);
+        await AssertCountsAsync(factory, 0);
+        using var forged = await BookAsync(client, overrides: new()
+        {
+            ["UserId"] = "some-other-user",
+            ["StudySessionId"] = "987",
+            ["StartTime"] = "2000-01-01T08:00:00",
+            ["EndTime"] = "2000-01-01T07:00:00"
+        });
+        Assert.Equal(HttpStatusCode.Redirect, forged.StatusCode);
+        using var scope = factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+        var booking = await db.Bookings.SingleAsync();
+        Assert.Equal((await db.Users.SingleAsync()).Id, booking.UserId);
+        var start = FutureDate.ToDateTime(new TimeOnly(8, 0));
+        var end = start.AddHours(2);
+        Assert.Equal(start, booking.StartTime);
+        Assert.Equal(end, booking.EndTime);
+    }
+
+    [Fact]
+    public async Task Disabled_rooms_are_hidden_and_direct_booking_is_rejected()
+    {
+        await using var factory = new SecurityWebApplicationFactory();
+        using var client = await SignInAsync(factory);
+        using (var scope = factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+            (await db.Rooms.SingleAsync(room => room.Name == "A101")).IsAvailable = false;
+            await db.SaveChangesAsync();
+        }
+        Assert.DoesNotContain("<h3>A101</h3>", await client.GetStringAsync("/dashboard"));
+        Assert.DoesNotContain(">A101</option>", await client.GetStringAsync("/StudyRooms/Booking"));
+        using var response = await BookAsync(client);
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Contains("enabled room", await response.Content.ReadAsStringAsync());
+        await AssertCountsAsync(factory, 0);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Another_student_or_admin_cannot_read_or_cancel_the_owners_booking(bool admin)
+    {
+        await using var factory = new SecurityWebApplicationFactory();
+        using var owner = await SignInAsync(factory);
+        using var created = await BookAsync(owner);
+        int id;
+        using (var scope = factory.Services.CreateScope())
+            id = (await scope.ServiceProvider.GetRequiredService<ApplicationDbContext>().Bookings.SingleAsync()).BookingId;
+        if (admin)
+            await factory.CreateAdminAsync("other@example.test", Password);
+        else
+            await factory.CreateStudentAsync("other@example.test", Password);
+        using var other = CreateClient(factory);
+        using var login = await PostLoginAsync(other, "other@example.test", Password);
+        Assert.Equal(HttpStatusCode.Redirect, login.StatusCode);
+        Assert.DoesNotContain("Exam preparation", await other.GetStringAsync("/StudyRooms/MyBookings"));
+        Assert.Equal(HttpStatusCode.NotFound, (await other.GetAsync($"/StudyRooms/Details/{id}")).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await other.GetAsync($"/StudyRooms/Delete/{id}")).StatusCode);
+        var token = ReadAntiforgeryToken(await other.GetStringAsync("/StudyRooms/Booking"));
+        using var deletion = await other.PostAsync($"/StudyRooms/Delete/{id}", new FormUrlEncodedContent(
+            new Dictionary<string, string> { ["__RequestVerificationToken"] = token }));
+        Assert.Equal(HttpStatusCode.NotFound, deletion.StatusCode);
+        await AssertCountsAsync(factory, 1);
+    }
+
+    [Fact]
+    public async Task Get_delete_is_read_only_and_post_deletes_both_rows_and_frees_the_slot()
+    {
+        await using var factory = new SecurityWebApplicationFactory();
+        using var client = await SignInAsync(factory);
+        using var created = await BookAsync(client);
+        int id;
+        using (var scope = factory.Services.CreateScope())
+            id = (await scope.ServiceProvider.GetRequiredService<ApplicationDbContext>().Bookings.SingleAsync()).BookingId;
+        var html = await client.GetStringAsync($"/StudyRooms/Delete/{id}");
+        Assert.Contains("Exam preparation", html);
+        await AssertCountsAsync(factory, 1);
+        using var deleted = await client.PostAsync($"/StudyRooms/Delete/{id}", new FormUrlEncodedContent(
+            new Dictionary<string, string> { ["__RequestVerificationToken"] = ReadAntiforgeryToken(html) }));
+        Assert.Equal(HttpStatusCode.Redirect, deleted.StatusCode);
+        await AssertCountsAsync(factory, 0);
+        Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync($"/StudyRooms/Details/{id}")).StatusCode);
+        using var replacement = await BookAsync(client);
+        Assert.Equal(HttpStatusCode.Redirect, replacement.StatusCode);
+    }
+
+    [Fact]
+    public async Task Create_and_delete_require_antiforgery_tokens()
+    {
+        await using var factory = new SecurityWebApplicationFactory();
+        using var client = await SignInAsync(factory);
+        using var noToken = await client.PostAsync("/StudyRooms/Booking", new FormUrlEncodedContent(Fields()));
+        Assert.Equal(HttpStatusCode.BadRequest, noToken.StatusCode);
+        await AssertCountsAsync(factory, 0);
+        using var created = await BookAsync(client);
+        int id;
+        using (var scope = factory.Services.CreateScope())
+            id = (await scope.ServiceProvider.GetRequiredService<ApplicationDbContext>().Bookings.SingleAsync()).BookingId;
+        using var noDeleteToken = await client.PostAsync($"/StudyRooms/Delete/{id}", new FormUrlEncodedContent(new Dictionary<string, string>()));
+        Assert.Equal(HttpStatusCode.BadRequest, noDeleteToken.StatusCode);
+        await AssertCountsAsync(factory, 1);
+    }
+
+    [Theory]
+    [InlineData("/StudyRooms/Booking")]
+    [InlineData("/StudyRooms/MyBookings")]
+    [InlineData("/StudyRooms/Details/1")]
+    [InlineData("/StudyRooms/Delete/1")]
+    public async Task Anonymous_booking_requests_redirect_to_login(string path)
+    {
+        await using var factory = new SecurityWebApplicationFactory();
+        using var visitor = CreateClient(factory);
+        using var response = await visitor.GetAsync(path);
+        Assert.Equal(HttpStatusCode.Redirect, response.StatusCode);
+        Assert.Contains("/account/login", response.Headers.Location!.OriginalString);
+    }
+
+    [Fact]
+    public async Task Selecting_a_room_prefills_the_booking_form()
+    {
+        await using var factory = new SecurityWebApplicationFactory();
+        using var client = await SignInAsync(factory);
+        var html = await client.GetStringAsync("/StudyRooms/Booking?roomId=1");
+        Assert.Contains("selected=\"selected\" value=\"1\"", html);
+    }
+
+    [Fact]
+    public async Task Simultaneous_requests_on_independent_connections_create_only_one_booking()
+    {
+        using var file = new TempDatabase();
+        await using var factory = new SecurityWebApplicationFactory(file.Path);
+        using var first = await SignInAsync(factory);
+        using var second = await SignInAsync(factory, "second@example.test");
+        var firstFields = Fields();
+        var secondFields = Fields();
+        firstFields["__RequestVerificationToken"] = ReadAntiforgeryToken(await first.GetStringAsync("/StudyRooms/Booking"));
+        secondFields["__RequestVerificationToken"] = ReadAntiforgeryToken(await second.GetStringAsync("/StudyRooms/Booking"));
+        var responses = await Task.WhenAll(
+            Task.Run(() => first.PostAsync("/StudyRooms/Booking", new FormUrlEncodedContent(firstFields))),
+            Task.Run(() => second.PostAsync("/StudyRooms/Booking", new FormUrlEncodedContent(secondFields))));
+        try
+        {
+            Assert.Single(responses, response => response.StatusCode == HttpStatusCode.Redirect);
+            var rejected = Assert.Single(responses, response => response.StatusCode == HttpStatusCode.OK);
+            Assert.Contains("already booked", await rejected.Content.ReadAsStringAsync());
+            await AssertCountsAsync(factory, 1);
+        }
+        finally
+        {
+            foreach (var response in responses)
+                response.Dispose();
+        }
+    }
+
+    private static async Task<HttpClient> SignInAsync(SecurityWebApplicationFactory factory, string email = Email)
+    {
+        await factory.CreateStudentAsync(email, Password);
+        var client = CreateClient(factory);
+        using var response = await PostLoginAsync(client, email, Password);
+        Assert.Equal(HttpStatusCode.Redirect, response.StatusCode);
+        return client;
+    }
+
+    private static Dictionary<string, string> Fields(int roomId = 1, int slot = 1) => new()
+    {
+        ["RoomId"] = roomId.ToString(CultureInfo.InvariantCulture),
+        ["Subject"] = "ITPE3200",
+        ["Topic"] = "Exam preparation",
+        ["Date"] = FutureDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
+        ["TimeSlot"] = slot.ToString(CultureInfo.InvariantCulture)
+    };
+
+    private static async Task<HttpResponseMessage> BookAsync(HttpClient client, int roomId = 1, int slot = 1,
+        Dictionary<string, string>? overrides = null)
+    {
+        var fields = Fields(roomId, slot);
+        if (overrides is not null)
+            foreach (var (key, value) in overrides)
+                fields[key] = value;
+        fields["__RequestVerificationToken"] = ReadAntiforgeryToken(await client.GetStringAsync("/StudyRooms/Booking"));
+        return await client.PostAsync("/StudyRooms/Booking", new FormUrlEncodedContent(fields));
+    }
+
+    private static async Task AssertCountsAsync(SecurityWebApplicationFactory factory, int count)
+    {
+        using var scope = factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+        Assert.Equal(count, await db.Bookings.CountAsync());
+        Assert.Equal(count, await db.StudySessions.CountAsync());
+    }
+
+    private sealed class TempDatabase : IDisposable
+    {
+        public string Path { get; } = System.IO.Path.Combine(System.IO.Path.GetTempPath(), $"itpe3200-booking-{Guid.NewGuid():N}.db");
+        public void Dispose()
+        {
+            foreach (var suffix in new[] { "", "-shm", "-wal" })
+                File.Delete(Path + suffix);
+        }
+    }
+}

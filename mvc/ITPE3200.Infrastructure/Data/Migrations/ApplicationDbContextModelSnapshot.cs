@@ -35,8 +35,9 @@ namespace ITPE3200.Infrastructure.Data.Migrations
                     b.Property<int>("StudySessionId")
                         .HasColumnType("INTEGER");
 
-                    b.Property<int>("UserId")
-                        .HasColumnType("INTEGER");
+                    b.Property<string>("UserId")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
 
                     b.HasKey("BookingId");
 

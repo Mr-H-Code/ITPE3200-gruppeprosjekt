@@ -1,26 +1,36 @@
+@model IReadOnlyList<ITPE3200.Core.Bookings.Booking>
 @{
     ViewData["Title"] = "My Bookings";
 }
-
-<link rel="stylesheet" href="/css/studyrooms.css?v=1" />
-
+<link rel="stylesheet" href="~/css/studyrooms.css" asp-append-version="true" />
 <div class="mybookings-page">
-
     <div class="mybookings-header">
-        <div>
-            <h1>My bookings</h1>
-            <p>Your study room bookings will appear here.</p>
+        <div><h1>My bookings</h1><p>Your study room bookings.</p></div>
+        <a asp-controller="Dashboard" asp-action="Index" class="back-button">Back</a>
+    </div>
+    @if (!Model.Any())
+    {
+        <div class="booking-item"><p>You have no bookings yet.</p></div>
+    }
+    else
+    {
+        <div class="mybookings-list">
+            @foreach (var booking in Model)
+            {
+                var start = booking.StartTime;
+                var end = booking.EndTime;
+                <div class="booking-item">
+                    <div>
+                        <h3>@booking.Room.Name · @booking.StudySession.Title</h3>
+                        <p>@booking.StudySession.Subject</p>
+                        <p>@start.ToString("yyyy-MM-dd HH:mm") - @end.ToString("HH:mm") (@TimeZoneInfo.Local.Id)</p>
+                    </div>
+                    <div>
+                        <a asp-action="Details" asp-route-id="@booking.BookingId">View</a>
+                        <a asp-action="Delete" asp-route-id="@booking.BookingId">Cancel</a>
+                    </div>
+                </div>
+            }
         </div>
-
-        <a asp-controller="StudyRooms"
-           asp-action="Index"
-           class="back-button">
-            Back
-        </a>
-    </div>
-
-    <div class="booking-item">
-        <p>You have no bookings yet.</p>
-    </div>
-
+    }
 </div>
