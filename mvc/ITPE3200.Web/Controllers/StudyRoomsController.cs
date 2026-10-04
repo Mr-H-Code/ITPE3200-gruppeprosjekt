@@ -6,7 +6,7 @@ public class StudyRoomsController : Controller
 {
     public IActionResult Index()
     {
-        return View();
+        return RedirectToAction("Index", "Dashboard");
     }
 
     public IActionResult Booking()

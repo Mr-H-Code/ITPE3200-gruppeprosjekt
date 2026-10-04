@@ -1,49 +1,101 @@
-@model ITPE3200.Web.Models.DashboardViewModel
-
 @{
-    ViewData["Title"] = "Dashboard";
+    ViewData["Title"] = "Study Rooms";
 }
 
-<h1>Study Room Dashboard</h1>
+<link rel="stylesheet" href="/css/studyrooms.css?v=5" />
 
-<div class="row">
-    <div class="col-md-4">
-        <h2>Rooms</h2>
-        @foreach (var room in Model.Rooms)
-        {
-            <div class="card mb-2 p-2">
-                <strong>@room.Name</strong><br />
-                Floor: @room.Floor<br />
-                Capacity: @room.Capacity<br />
-                Available: @(room.IsAvailable ? "Yes" : "No")
-            </div>
-        }
-    </div>
+<div class="studyrooms-layout">
 
-    <div class="col-md-4">
-        <h2>Study Sessions</h2>
-        @foreach (var session in Model.StudySessions)
-        {
-            <div class="card mb-2 p-2">
-                <strong>@session.Title</strong><br />
-                Subject: @session.Subject<br />
-                Start: @session.StartTime<br />
-                End: @session.EndTime
-            </div>
-        }
-    </div>
+    <aside class="filters">
+        <h2>Find a room</h2>
 
-    <div class="col-md-4">
-        <h2>Bookings</h2>
-        @foreach (var booking in Model.Bookings)
-        {
-            <div class="card mb-2 p-2">
-                Booking id: @booking.BookingId<br />
-                Room id: @booking.RoomId<br />
-                User id: @booking.UserId<br />
-                Start: @booking.StartTime<br />
-                End: @booking.EndTime
+        <form method="get"
+              asp-controller="StudyRooms"
+              asp-action="Index">
+
+            <label for="date">Date</label>
+            <input type="date"
+                   id="date"
+                   name="date" />
+
+            <label for="time">Time</label>
+            <select id="time" name="time">
+                <option value="">Choose time</option>
+                <option>08:00 - 10:00</option>
+                <option>10:00 - 12:00</option>
+                <option>12:00 - 14:00</option>
+                <option>14:00 - 16:00</option>
+                <option>16:00 - 18:00</option>
+            </select>
+
+            <label for="capacity">Minimum seats</label>
+            <select id="capacity" name="capacity">
+                <option value="">Any</option>
+                <option>2</option>
+                <option>4</option>
+                <option>6</option>
+                <option>8</option>
+            </select>
+
+            <button type="submit">
+                Search
+            </button>
+
+        </form>
+    </aside>
+
+    <main class="rooms-content">
+
+        <div class="top-bar">
+            <div>
+                <h1>Study Room Booking</h1>
+                <p>Find an available room and book a study session.</p>
             </div>
-        }
-    </div>
+
+            <div class="top-actions">
+                <a asp-controller="StudyRooms"
+                   asp-action="Booking"
+                   class="book-room-button">
+                    Book a room
+                </a>
+
+                <a asp-controller="StudyRooms"
+                   asp-action="MyBookings"
+                   class="my-bookings-link">
+                    My bookings
+                </a>
+            </div>
+        </div>
+
+        <form method="get"
+              asp-controller="StudyRooms"
+              asp-action="Index"
+              class="search-area">
+
+            <input type="search"
+                   name="search"
+                   class="room-search"
+                   placeholder="Search for a room" />
+
+            <button type="submit"
+                    class="room-search-button">
+                Search
+            </button>
+
+        </form>
+
+        <div class="empty-rooms">
+            <h3>No rooms available yet</h3>
+            <p>Rooms will appear here when they are added to the system.</p>
+        </div>
+
+        <div class="bottom-links">
+            <a asp-controller="StudyRooms"
+               asp-action="Sessions">
+                Open study sessions
+            </a>
+        </div>
+
+    </main>
+
 </div>
