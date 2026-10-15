@@ -2,14 +2,15 @@
 @using ITPE3200.Web.Models
 @using Microsoft.AspNetCore.Mvc.Rendering
 @{
-    ViewData["Title"] = "Book Study Room";
+    var editing = Model.BookingId.HasValue;
+    ViewData["Title"] = editing ? "Edit Booking" : "Book Study Room";
 }
 <link rel="stylesheet" href="~/css/studyrooms.css" asp-append-version="true" />
 <div class="booking-page">
     <div class="booking-card">
-        <h1>Book a study room</h1>
+        <h1>@(editing ? "Edit booking" : "Book a study room")</h1>
         <p>Times are shown in @TimeZoneInfo.Local.Id.</p>
-        <form asp-controller="StudyRooms" asp-action="Booking" method="post">
+        <form asp-controller="StudyRooms" asp-action="@(editing ? "Edit" : "Booking")" asp-route-id="@Model.BookingId" method="post">
             <div asp-validation-summary="All" class="text-danger" role="alert"></div>
             <label asp-for="Subject"></label>
             <input asp-for="Subject" maxlength="100" placeholder="Enter subject" />
@@ -35,8 +36,8 @@
             </select>
             <span asp-validation-for="TimeSlot" class="text-danger"></span>
             <div class="booking-buttons">
-                <a asp-controller="Dashboard" asp-action="Index" class="back-button">Back</a>
-                <button type="submit">Book room</button>
+                <a asp-controller="@(editing ? "StudyRooms" : "Dashboard")" asp-action="@(editing ? "MyBookings" : "Index")" class="back-button">Back</a>
+                <button type="submit">@(editing ? "Save changes" : "Book room")</button>
             </div>
         </form>
     </div>

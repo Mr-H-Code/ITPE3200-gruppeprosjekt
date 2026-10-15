@@ -11,7 +11,7 @@ using static ITPE3200.IntegrationTests.Authentication.SecurityTestHelpers;
 
 namespace ITPE3200.IntegrationTests.Bookings;
 
-public sealed class BookingMvpTests
+public sealed partial class BookingMvpTests
 {
     private const string Email = "owner@example.test";
     private const string Password = "a long booking test password";
