@@ -8,6 +8,9 @@ namespace ITPE3200.Web.Models;
 // Only the fields a student may supply are bindable; ownership and times are set on the server.
 public sealed class BookingInput
 {
+    [BindNever]
+    public int? BookingId { get; set; }
+
     [Range(1, int.MaxValue, ErrorMessage = "Choose a room.")]
     [Display(Name = "Room")]
     public int RoomId { get; set; }

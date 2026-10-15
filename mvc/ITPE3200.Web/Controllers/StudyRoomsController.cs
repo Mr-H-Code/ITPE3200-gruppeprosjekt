@@ -28,10 +28,18 @@ public sealed class StudyRoomsController(ApplicationDbContext db, UserManager<Id
     }
 
     [HttpPost]
-    public async Task<IActionResult> Booking(BookingInput input, CancellationToken cancellationToken)
+    public Task<IActionResult> Booking(BookingInput input, CancellationToken cancellationToken) =>
+        SaveBookingAsync(input, null, cancellationToken);
+
+    private async Task<IActionResult> SaveBookingAsync(BookingInput input, int? id, CancellationToken cancellationToken)
     {
+        input.BookingId = id;
         if (!ModelState.IsValid)
+        {
+            if (id.HasValue && !await OwnedBookings().AnyAsync(booking => booking.BookingId == id.Value, cancellationToken))
+                return NotFound();
             return await BookingViewAsync(input, cancellationToken);
+        }
 
         var userId = users.GetUserId(User);
         if (userId is null)
@@ -47,33 +55,33 @@ public sealed class StudyRoomsController(ApplicationDbContext db, UserManager<Id
             await using var transaction = await db.Database.BeginTransactionAsync(
                 IsolationLevel.Serializable, cancellationToken);
 
+            var booking = id.HasValue
+                ? await OwnedBookings().SingleOrDefaultAsync(booking => booking.BookingId == id.Value, cancellationToken)
+                : null;
+            if (id.HasValue && booking is null)
+                return NotFound();
+
             if (start <= DateTime.Now)
                 return await BookingFailureAsync(input, "The booking must start in the future.", cancellationToken);
             if (!await db.Rooms.AnyAsync(room => room.RoomId == input.RoomId && room.IsAvailable, cancellationToken))
                 return await BookingFailureAsync(input, "Choose an enabled room that exists.", cancellationToken);
-            if (await db.Bookings.AnyAsync(booking => booking.RoomId == input.RoomId &&
-                    booking.StartTime < end && booking.EndTime > start, cancellationToken))
+            if (await db.Bookings.AnyAsync(existing => existing.BookingId != (id ?? 0) &&
+                    existing.RoomId == input.RoomId && existing.StartTime < end && existing.EndTime > start, cancellationToken))
                 return await BookingFailureAsync(input,
                     "This room is already booked for that time. Choose another room or time.", cancellationToken);
 
-            var booking = new Booking
+            booking ??= new Booking
             {
                 UserId = userId,
-                RoomId = input.RoomId,
-                StartTime = start,
-                EndTime = end,
-                StudySession = new StudySession
-                {
-                    Title = input.Topic.Trim(),
-                    Subject = input.Subject.Trim(),
-                    RoomId = input.RoomId,
-                    CreatedByUserId = userId,
-                    StartTime = start,
-                    EndTime = end,
-                    AllowParticipants = 0
-                }
+                StudySession = new StudySession { CreatedByUserId = userId }
             };
-            db.Bookings.Add(booking);
+            booking.RoomId = booking.StudySession.RoomId = input.RoomId;
+            booking.StartTime = booking.StudySession.StartTime = start;
+            booking.EndTime = booking.StudySession.EndTime = end;
+            booking.StudySession.Title = input.Topic.Trim();
+            booking.StudySession.Subject = input.Subject.Trim();
+            if (!id.HasValue)
+                db.Bookings.Add(booking);
             await db.SaveChangesAsync(cancellationToken);
             await transaction.CommitAsync(cancellationToken);
             return RedirectToAction(nameof(Details), new { id = booking.BookingId });
@@ -130,12 +138,31 @@ public sealed class StudyRoomsController(ApplicationDbContext db, UserManager<Id
         }
     }
 
-    // Existing routes are retained. Session participation and editing are deferred.
+    // Session participation is deferred.
     [HttpGet]
     public IActionResult Sessions() => View();
 
     [HttpGet]
-    public IActionResult Edit() => NotFound();
+    public async Task<IActionResult> Edit(int id, CancellationToken cancellationToken)
+    {
+        var booking = await OwnedBookings().AsNoTracking()
+            .SingleOrDefaultAsync(booking => booking.BookingId == id, cancellationToken);
+        if (booking is null)
+            return NotFound();
+        return await BookingViewAsync(new BookingInput
+        {
+            BookingId = id,
+            RoomId = booking.RoomId,
+            Subject = booking.StudySession.Subject,
+            Topic = booking.StudySession.Title,
+            Date = DateOnly.FromDateTime(booking.StartTime),
+            TimeSlot = (booking.StartTime.Hour - 6) / 2
+        }, cancellationToken);
+    }
+
+    [HttpPost]
+    public Task<IActionResult> Edit(int id, BookingInput input, CancellationToken cancellationToken) =>
+        SaveBookingAsync(input, id, cancellationToken);
 
     private IQueryable<Booking> OwnedBookings()
     {
