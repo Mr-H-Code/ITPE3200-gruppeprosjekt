@@ -9,8 +9,31 @@ namespace ITPE3200.Web.Features.Authentication;
 
 [Route("account")]
 [EnableRateLimiting("authentication")]
-public sealed class PasswordController(UserManager<IdentityUser> users) : Controller
+public sealed class PasswordController(
+    UserManager<IdentityUser> users, SignInManager<IdentityUser> signIn) : Controller
 {
+    [HttpGet("change-password")]
+    public IActionResult Change() => View(new ChangePasswordInput());
+
+    [HttpPost("change-password")]
+    public async Task<IActionResult> Change(ChangePasswordInput input)
+    {
+        if (!ModelState.IsValid)
+            return View(input);
+        var user = await users.GetUserAsync(User);
+        if (user is null)
+            return Challenge();
+        var result = await users.ChangePasswordAsync(user, input.CurrentPassword, input.Password);
+        if (!result.Succeeded)
+        {
+            foreach (var error in result.Errors)
+                ModelState.AddModelError(string.Empty, error.Description);
+            return View(input);
+        }
+        await signIn.SignOutAsync();
+        return RedirectToAction("Login", "Account");
+    }
+
     [AllowAnonymous, HttpGet("reset-password")]
     public async Task<IActionResult> Reset(string? userId, string? token) =>
         await FindResetUserAsync(userId, token) is null
