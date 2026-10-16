@@ -1,6 +1,7 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
+using ITPE3200.Web.Features.Authentication;
 
 namespace ITPE3200.Web.Features.Administration;
 
@@ -47,10 +48,28 @@ public sealed class StudentAccountsController(
         }
 
         var token = await users.GeneratePasswordResetTokenAsync(user);
-        var path = Url.Action("Index", "Activation", new { userId = user.Id, token })
-            ?? throw new InvalidOperationException("Activation route is missing.");
-        var link = new Uri(new Uri(configuration["PublicOrigin"]!), path).AbsoluteUri;
+        var link = AccountLinks.Build(configuration["PublicOrigin"]!, "/account/activate", user.Id, token);
 
         return View("Created", new StudentSetupLink(email, link));
+    }
+
+    [HttpPost("reset")]
+    public async Task<IActionResult> Reset(CreateStudentInput input)
+    {
+        if (!ModelState.IsValid)
+            return View("Create", input);
+        var user = await users.FindByEmailAsync(input.Email.Trim());
+        if (user is null || !await users.HasPasswordAsync(user) || await users.IsInRoleAsync(user, "Admin"))
+        {
+            ModelState.AddModelError(string.Empty, "Choose an activated student account.");
+            return View("Create", input);
+        }
+        var link = await AccountLinks.IssueResetAsync(users, user, configuration["PublicOrigin"]!);
+        if (link is null)
+        {
+            ModelState.AddModelError(string.Empty, "Unable to issue a reset link. Try again.");
+            return View("Create", input);
+        }
+        return View("Created", new StudentSetupLink(user.Email!, link, IsPasswordReset: true));
     }
 }

@@ -1,8 +1,8 @@
 using System.ComponentModel.DataAnnotations;
 
-namespace ITPE3200.Web.Features.Authentication.Activation;
+namespace ITPE3200.Web.Features.Authentication;
 
-public sealed class ActivationInput
+public sealed class PasswordLinkInput
 {
     [Required]
     public string UserId { get; set; } = "";
