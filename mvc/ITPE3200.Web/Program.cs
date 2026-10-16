@@ -1,4 +1,7 @@
 using System.Globalization;
+using System.Security.Claims;
+using Microsoft.AspNetCore.Authentication;
+using Microsoft.AspNetCore.Authentication.Cookies;
 using System.Threading.RateLimiting;
 using Microsoft.AspNetCore.RateLimiting;
 using ITPE3200.Infrastructure.Data;
@@ -69,6 +72,34 @@ builder.Services.ConfigureApplicationCookie(options =>
     options.Cookie.SecurePolicy = CookieSecurePolicy.Always;
     options.ExpireTimeSpan = TimeSpan.FromHours(1);
     options.SlidingExpiration = false;
+});
+
+// Bind the short-lived password-verified ticket to the account's current stamp.
+builder.Services.Configure<CookieAuthenticationOptions>(IdentityConstants.TwoFactorUserIdScheme, options =>
+{
+    options.Cookie.SecurePolicy = CookieSecurePolicy.Always;
+    options.Cookie.HttpOnly = true;
+    options.ExpireTimeSpan = TimeSpan.FromMinutes(5);
+    options.SlidingExpiration = false;
+    options.Events.OnSigningIn = async context =>
+    {
+        var signIn = context.HttpContext.RequestServices.GetRequiredService<SignInManager<IdentityUser>>();
+        var user = await signIn.GetTwoFactorAuthenticationUserAsync();
+        if (user is not null)
+            ((ClaimsIdentity)context.Principal!.Identity!).AddClaim(new Claim(
+                signIn.Options.ClaimsIdentity.SecurityStampClaimType, user.SecurityStamp!));
+    };
+    options.Events.OnValidatePrincipal = async context =>
+    {
+        var signIn = context.HttpContext.RequestServices.GetRequiredService<SignInManager<IdentityUser>>();
+        var user = await signIn.ValidateTwoFactorSecurityStampAsync(context.Principal);
+        if (user is null || await signIn.UserManager.IsLockedOutAsync(user) ||
+            !await signIn.UserManager.GetTwoFactorEnabledAsync(user))
+        {
+            context.RejectPrincipal();
+            await context.HttpContext.SignOutAsync(IdentityConstants.TwoFactorUserIdScheme);
+        }
+    };
 });
 
 builder.Services.AddAuthorization(options =>

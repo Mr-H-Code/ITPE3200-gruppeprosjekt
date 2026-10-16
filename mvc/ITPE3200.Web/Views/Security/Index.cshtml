@@ -1,0 +1,45 @@
+@model ITPE3200.Web.Features.Authentication.SecurityInput
+@{ ViewData["Title"] = "Account security"; }
+<h1>Account security</h1>
+<p>Two-factor authentication: @(Model.Enabled ? "enabled" : "disabled").</p>
+<a asp-controller="Password" asp-action="Change">Change password</a>
+<div asp-validation-summary="All" class="text-danger"></div>
+@if (Model.RecoveryCodes.Count != 0)
+{
+    <h2>Save your recovery codes</h2>
+    <p>Each code works once, after your password. These codes are shown only now. Store them privately.</p>
+    <pre id="recovery-codes">@string.Join("\n", Model.RecoveryCodes)</pre>
+}
+@if (Model.SharedKey is not null)
+{
+    <h2>Set up your authenticator</h2>
+    <img src="@Model.QrImage" width="240" height="240" alt="Authenticator setup QR code" />
+    <p>Scan the QR code, or manually enter this secret using time-based, six-digit codes:</p>
+    <code id="shared-key">@Model.SharedKey</code>
+    <p><a href="@Model.SetupUri">Open setup link in an authenticator</a></p>
+    <label for="setup-uri">Setup link to copy</label>
+    <input id="setup-uri" class="form-control" readonly value="@Model.SetupUri" />
+    <p>Keep this secret and link private. Enter a generated code below to finish.</p>
+}
+<form asp-controller="Security" asp-action="@(Model.SharedKey is not null ? "Enable" : Model.Enabled ? "Codes" : "Begin")" method="post">
+    <label asp-for="Password">Current password</label>
+    <input asp-for="Password" class="form-control" autocomplete="current-password" />
+    @if (Model.Enabled || Model.SharedKey is not null)
+    {
+        <label asp-for="Code">Authenticator code</label>
+        <input asp-for="Code" class="form-control" autocomplete="one-time-code" />
+        @if (Model.Enabled)
+        {
+            <label class="d-block"><input asp-for="UseRecoveryCode" /> Use a recovery code instead</label>
+        }
+    }
+    @if (Model.Enabled)
+    {
+        <button class="btn btn-primary mt-3" type="submit">Replace recovery codes</button>
+        <button class="btn btn-outline-danger mt-3" type="submit" formaction="@Url.Action("Disable", "Security")">Disable authenticator</button>
+    }
+    else
+    {
+        <button class="btn btn-primary mt-3" type="submit">@(Model.SharedKey is null ? "Set up authenticator" : "Enable authenticator")</button>
+    }
+</form>
