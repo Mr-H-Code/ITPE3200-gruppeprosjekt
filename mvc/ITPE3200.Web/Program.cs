@@ -12,6 +12,7 @@ using Microsoft.AspNetCore.Mvc.Controllers;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using ITPE3200.Web.Features.Authentication.Setup;
+using ITPE3200.Web.Features.Authentication;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -148,6 +149,29 @@ builder.Services.AddAntiforgery(options =>
 builder.Services.AddScoped<InitialSetupAccess>();
 
 var app = builder.Build();
+
+// An operator with access to this installation can recover an admin password.
+// Run before migrations/seeding and return without starting an HTTP server.
+if (args.Contains("--issue-admin-reset", StringComparer.Ordinal))
+{
+    if (args.Length != 2 || args[0] != "--issue-admin-reset" || string.IsNullOrWhiteSpace(args[1]))
+    {
+        Console.Error.WriteLine("Usage: --issue-admin-reset admin@example.test");
+        Environment.ExitCode = 1;
+        return;
+    }
+    using var scope = app.Services.CreateScope();
+    var users = scope.ServiceProvider.GetRequiredService<UserManager<IdentityUser>>();
+    var link = await AdminRecovery.IssueAsync(users, args[1], publicOrigin.AbsoluteUri);
+    if (link is null)
+    {
+        Console.Error.WriteLine("Unable to issue an admin reset link for that account.");
+        Environment.ExitCode = 1;
+    }
+    else
+        Console.WriteLine(link);
+    return;
+}
 
 if (app.Environment.IsDevelopment())
 {
