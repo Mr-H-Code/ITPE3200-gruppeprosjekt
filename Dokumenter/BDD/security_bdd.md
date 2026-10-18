@@ -181,13 +181,13 @@ SEC-41  Given a signed-in student whose IP has exhausted the authentication budg
         Then those actions remain available
 
 
-SEC-31 is already covered through Identity directly; it is a session-invalidation
-scenario. The MVP has no public password-recovery flow. Recovery and 2FA are deferred.
+SEC-31 covers Identity directly. ManualPasswordTests additionally cover the implemented
+admin-issued MVC recovery flow. Recovery does not send email or bypass 2FA.
 
 SEC-42  Given the current MVC application
         When its anonymous action metadata is reviewed
         Then only Home.Index, Home.Privacy, Home.Error, Account.Login,
-             Setup.Index, and Activation.Index are anonymous MVC actions
+             Account.TwoFactor, Password.Reset, Setup.Index, and Activation.Index are anonymous MVC actions
         And published static assets are a separate public exception
 
 SEC-43  Given a new MVC action without an authorization attribute
@@ -220,5 +220,65 @@ SEC-48  Given an exception occurs in Production
         When the error page is returned
         Then its body is generic and does not expose exception details
 
-SEC-04 and SEC-05 wait for the booking feature.
+SEC-04 and SEC-05 are covered by the booking integration tests.
+
+SEC-49  Given an activated student and an administrator
+        When the admin issues or replaces a private reset link
+        Then earlier links and existing sessions are revoked
+        And the link uses PublicOrigin and expires after one hour
+
+SEC-50  Given a valid admin-issued reset link
+        When a new valid password is submitted with antiforgery protection
+        Then exactly one redemption succeeds, including concurrent submissions
+        And normal sign-in is required afterward
+        And roles, unverified email, suspension, and 2FA are preserved
+
+SEC-51  Given expired, mismatched, reused, or invalid reset input
+        When recovery is attempted
+        Then no password is changed
+        And ordinary input validation failures leave the link usable
+        And a pending account cannot use recovery as activation
+
+SEC-52  Given a signed-in student with two browser sessions
+        When they change their password using the correct current password
+        Then both old sessions are rejected and only the new password works
+
+SEC-53  Given a signed-in user and their current password
+        When they begin authenticator enrollment
+        Then a local QR code and manual setup link contain the same TOTP secret
+        And enrollment requires a valid generated code
+        And refreshing the security page does not reveal the secret or recovery codes
+
+SEC-54  Given an account with 2FA enabled
+        When its password is verified
+        Then no application session exists until authenticator/recovery verification succeeds
+        And password reset does not disable the second factor
+
+SEC-55  Given a password-verified temporary sign-in ticket
+        When five minutes elapse or the security stamp changes
+        Then authenticator and recovery-code completion are rejected
+
+SEC-56  Given valid recovery codes
+        When one is used or the set is replaced
+        Then consumed or replaced codes no longer grant sign-in
+        And sensitive 2FA changes require current password and second-factor proof
+
+SEC-57  Given a student with active and pending login sessions
+        When an admin suspends them
+        Then all access is rejected, including recovery-code completion
+        And reactivation requires a new login and preserves 2FA
+
+SEC-58  Given student account management
+        When a visitor/student submits it or antiforgery protection is absent
+        Then no account state changes
+        And administrator accounts cannot be targeted by the student-management forms
+
+SEC-59  Given an operator with the installation's database and keys
+        When the host-only admin recovery command runs
+        Then it issues a redeemable administrator reset link without starting HTTP
+        And no roles are granted and initial setup remains closed
+
+SEC-60  Given password reset and 2FA routes
+        When the shared authentication request budget is exhausted
+        Then HTTP 429 and sensitive response headers are returned
 
