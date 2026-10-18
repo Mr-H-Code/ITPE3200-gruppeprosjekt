@@ -1,0 +1,26 @@
+@model IReadOnlyList<ITPE3200.Web.Features.Administration.StudentAccountRow>
+@{ ViewData["Title"] = "Student accounts"; }
+<h1>Student accounts</h1>
+<p><a asp-action="Create">Create account or issue a private link</a></p>
+<table class="table">
+    <thead><tr><th>Email</th><th>Status</th><th>Actions</th></tr></thead>
+    <tbody>
+    @foreach (var account in Model)
+    {
+        <tr>
+            <td>@account.Email</td>
+            <td>@(account.Suspended ? "Suspended" : account.TemporarilyLocked ? "Temporarily locked" : account.HasPassword ? "Active" : "Awaiting activation")</td>
+            <td>
+                <form asp-action="@(account.Suspended ? "Reactivate" : "Suspend")" method="post">
+                    <input type="hidden" name="Email" value="@account.Email" />
+                    <button type="submit" class="btn btn-outline-secondary">@(account.Suspended ? "Reactivate" : "Suspend")</button>
+                    @if (account.HasPassword && !account.Suspended)
+                    {
+                        <button type="submit" class="btn btn-outline-primary" formaction="@Url.Action("Reset", "StudentAccounts")">Issue reset link</button>
+                    }
+                </form>
+            </td>
+        </tr>
+    }
+    </tbody>
+</table>

@@ -73,7 +73,7 @@ public sealed class PasswordController(
         if (string.IsNullOrWhiteSpace(userId) || string.IsNullOrWhiteSpace(token))
             return null;
         var user = await users.FindByIdAsync(userId);
-        if (user is null || !await users.HasPasswordAsync(user))
+        if (user is null || AccountAccess.IsSuspended(user) || !await users.HasPasswordAsync(user))
             return null;
         return await users.VerifyUserTokenAsync(user, users.Options.Tokens.PasswordResetTokenProvider,
             UserManager<IdentityUser>.ResetPasswordTokenPurpose, token) ? user : null;
