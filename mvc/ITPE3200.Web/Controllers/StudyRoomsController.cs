@@ -80,6 +80,7 @@ public sealed class StudyRoomsController(ApplicationDbContext db, UserManager<Id
             booking.EndTime = booking.StudySession.EndTime = end;
             booking.StudySession.Title = input.Topic.Trim();
             booking.StudySession.Subject = input.Subject.Trim();
+            booking.StudySession.AllowParticipants = input.AllowParticipants ? 1 : 0;
             if (!id.HasValue)
                 db.Bookings.Add(booking);
             await db.SaveChangesAsync(cancellationToken);
@@ -138,9 +139,94 @@ public sealed class StudyRoomsController(ApplicationDbContext db, UserManager<Id
         }
     }
 
-    // Session participation is deferred.
     [HttpGet]
-    public IActionResult Sessions() => View();
+    public async Task<IActionResult> Sessions(CancellationToken cancellationToken)
+    {
+        var userId = users.GetUserId(User);
+        var sessions = await db.StudySessions.AsNoTracking()
+            .Include(session => session.Room)
+            .Include(session => session.Participants)
+            .Where(session => session.AllowParticipants > 0 &&
+                session.EndTime > DateTime.Now)
+            .OrderBy(session => session.StartTime)
+            .ToListAsync(cancellationToken);
+
+        ViewBag.UserId = userId;
+        return View(sessions);
+    }
+
+    [HttpPost]
+    public async Task<IActionResult> Join(int id, CancellationToken cancellationToken)
+    {
+        var userId = users.GetUserId(User);
+        if (userId is null)
+            return Challenge();
+
+        var session = await db.StudySessions
+            .Include(studySession => studySession.Participants)
+            .SingleOrDefaultAsync(studySession => studySession.StudySessionId == id, cancellationToken);
+        if (session is null)
+            return NotFound();
+        if (session.AllowParticipants <= 0 || session.EndTime <= DateTime.Now)
+            return BadRequest("This study session is not open for participants.");
+        if (session.Participants.Any(participant => participant.UserId == userId))
+            return RedirectToAction(nameof(Chat), new { id });
+
+        db.SessionParticipants.Add(new SessionParticipant
+        {
+            StudySessionId = id,
+            UserId = userId
+        });
+        await db.SaveChangesAsync(cancellationToken);
+        return RedirectToAction(nameof(Chat), new { id });
+    }
+
+    [HttpGet]
+    public async Task<IActionResult> Chat(int id, CancellationToken cancellationToken)
+    {
+        var userId = users.GetUserId(User);
+        if (userId is null)
+            return Challenge();
+
+        var session = await SessionForChatAsync(id, userId, cancellationToken);
+        if (session is null)
+            return NotFound();
+
+        var messages = await db.SessionMessages.AsNoTracking()
+            .Where(message => message.StudySessionId == id)
+            .OrderBy(message => message.CreatedAt)
+            .ToListAsync(cancellationToken);
+        return View(await ChatViewModelAsync(session, messages, cancellationToken));
+    }
+
+    [HttpPost]
+    public async Task<IActionResult> Chat(int id, SessionMessageInput input, CancellationToken cancellationToken)
+    {
+        var userId = users.GetUserId(User);
+        if (userId is null)
+            return Challenge();
+
+        var session = await SessionForChatAsync(id, userId, cancellationToken);
+        if (session is null)
+            return NotFound();
+        if (!ModelState.IsValid)
+        {
+            var messages = await db.SessionMessages.AsNoTracking()
+                .Where(message => message.StudySessionId == id)
+                .OrderBy(message => message.CreatedAt)
+                .ToListAsync(cancellationToken);
+            return View(await ChatViewModelAsync(session, messages, cancellationToken));
+        }
+
+        db.SessionMessages.Add(new SessionMessage
+        {
+            StudySessionId = id,
+            UserId = userId,
+            Content = input.Content.Trim()
+        });
+        await db.SaveChangesAsync(cancellationToken);
+        return RedirectToAction(nameof(Chat), new { id });
+    }
 
     [HttpGet]
     public async Task<IActionResult> Edit(int id, CancellationToken cancellationToken)
@@ -155,6 +241,7 @@ public sealed class StudyRoomsController(ApplicationDbContext db, UserManager<Id
             RoomId = booking.RoomId,
             Subject = booking.StudySession.Subject,
             Topic = booking.StudySession.Title,
+            AllowParticipants = booking.StudySession.AllowParticipants > 0,
             Date = DateOnly.FromDateTime(booking.StartTime),
             TimeSlot = (booking.StartTime.Hour - 6) / 2
         }, cancellationToken);
@@ -176,6 +263,37 @@ public sealed class StudyRoomsController(ApplicationDbContext db, UserManager<Id
         input.Rooms = await db.Rooms.AsNoTracking().Where(room => room.IsAvailable)
             .OrderBy(room => room.Name).ToListAsync(cancellationToken);
         return View("Booking", input);
+    }
+
+    private async Task<StudySession?> SessionForChatAsync(
+        int id, string userId, CancellationToken cancellationToken)
+    {
+        return await db.StudySessions
+            .Include(session => session.Room)
+            .SingleOrDefaultAsync(session => session.StudySessionId == id &&
+                (session.CreatedByUserId == userId ||
+                 session.Participants.Any(participant => participant.UserId == userId)),
+                cancellationToken);
+    }
+
+    private async Task<SessionChatViewModel> ChatViewModelAsync(
+        StudySession session, IReadOnlyList<SessionMessage> messages,
+        CancellationToken cancellationToken)
+    {
+        var userIds = messages.Select(message => message.UserId).Distinct().ToList();
+        var senderNames = await users.Users
+            .Where(user => userIds.Contains(user.Id))
+            .ToDictionaryAsync(
+                user => user.Id,
+                user => user.Email ?? "Unknown user",
+                cancellationToken);
+
+        return new SessionChatViewModel
+        {
+            Session = session,
+            Messages = messages,
+            SenderNames = senderNames
+        };
     }
 
     private Task<IActionResult> BookingFailureAsync(BookingInput input, string message, CancellationToken cancellationToken)

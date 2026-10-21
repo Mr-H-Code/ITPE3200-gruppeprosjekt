@@ -11,6 +11,7 @@
         </div>
         <partial name="_BookingSummary" model="Model" />
         <div class="booking-buttons">
+            <a asp-action="Chat" asp-route-id="@Model.StudySessionId" class="back-button">Open chat</a>
             <a asp-action="Delete" asp-route-id="@Model.BookingId" class="back-button">Cancel booking</a>
         </div>
     </div>

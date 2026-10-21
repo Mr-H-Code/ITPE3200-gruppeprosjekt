@@ -18,6 +18,10 @@
             <label asp-for="Topic"></label>
             <input asp-for="Topic" maxlength="100" placeholder="Enter topic" />
             <span asp-validation-for="Topic" class="text-danger"></span>
+            <label>
+                <input asp-for="AllowParticipants" />
+                @Html.DisplayNameFor(model => model.AllowParticipants)
+            </label>
             <label asp-for="RoomId"></label>
             <select asp-for="RoomId" asp-items="@(new SelectList(Model.Rooms, "RoomId", "Name"))">
                 <option value="">Choose room</option>

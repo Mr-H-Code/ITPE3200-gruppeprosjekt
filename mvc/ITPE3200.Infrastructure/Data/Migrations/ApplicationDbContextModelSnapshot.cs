@@ -73,6 +73,58 @@ namespace ITPE3200.Infrastructure.Data.Migrations
                     b.ToTable("Rooms");
                 });
 
+            modelBuilder.Entity("ITPE3200.Core.Sessions.SessionMessage", b =>
+                {
+                    b.Property<int>("SessionMessageId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Content")
+                        .IsRequired()
+                        .HasMaxLength(1000)
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("StudySessionId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("UserId")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("SessionMessageId");
+
+                    b.HasIndex("StudySessionId");
+
+                    b.ToTable("SessionMessages");
+                });
+
+            modelBuilder.Entity("ITPE3200.Core.Sessions.SessionParticipant", b =>
+                {
+                    b.Property<int>("SessionParticipantId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<DateTime>("JoinedAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("StudySessionId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("UserId")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("SessionParticipantId");
+
+                    b.HasIndex("StudySessionId", "UserId")
+                        .IsUnique();
+
+                    b.ToTable("SessionParticipants");
+                });
+
             modelBuilder.Entity("ITPE3200.Core.Sessions.StudySession", b =>
                 {
                     b.Property<int>("StudySessionId")
@@ -334,6 +386,28 @@ namespace ITPE3200.Infrastructure.Data.Migrations
                     b.Navigation("StudySession");
                 });
 
+            modelBuilder.Entity("ITPE3200.Core.Sessions.SessionMessage", b =>
+                {
+                    b.HasOne("ITPE3200.Core.Sessions.StudySession", "StudySession")
+                        .WithMany("Messages")
+                        .HasForeignKey("StudySessionId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("StudySession");
+                });
+
+            modelBuilder.Entity("ITPE3200.Core.Sessions.SessionParticipant", b =>
+                {
+                    b.HasOne("ITPE3200.Core.Sessions.StudySession", "StudySession")
+                        .WithMany("Participants")
+                        .HasForeignKey("StudySessionId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("StudySession");
+                });
+
             modelBuilder.Entity("ITPE3200.Core.Sessions.StudySession", b =>
                 {
                     b.HasOne("ITPE3200.Core.Rooms.Room", "Room")
@@ -406,6 +480,10 @@ namespace ITPE3200.Infrastructure.Data.Migrations
             modelBuilder.Entity("ITPE3200.Core.Sessions.StudySession", b =>
                 {
                     b.Navigation("Bookings");
+
+                    b.Navigation("Messages");
+
+                    b.Navigation("Participants");
                 });
 #pragma warning restore 612, 618
         }

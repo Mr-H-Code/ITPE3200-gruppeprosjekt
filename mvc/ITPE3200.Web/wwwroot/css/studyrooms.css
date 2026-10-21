@@ -417,6 +417,38 @@ body {
     color: #555;
 }
 
+.chat-messages {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    margin-bottom: 20px;
+}
+
+.chat-message {
+    padding: 12px 14px;
+    border-radius: 8px;
+    background: #f3f4f6;
+}
+
+.chat-message p {
+    margin: 0 0 5px;
+    white-space: pre-wrap;
+}
+
+.chat-message small {
+    color: #666;
+}
+
+.details-card textarea {
+    width: 100%;
+    min-height: 80px;
+    padding: 10px;
+    border: 1px solid #ccc;
+    border-radius: 6px;
+    box-sizing: border-box;
+    resize: vertical;
+}
+
 /* DELETE BUTTON */
 
 .delete-button {

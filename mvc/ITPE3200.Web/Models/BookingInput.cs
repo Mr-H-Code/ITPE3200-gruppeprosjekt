@@ -21,6 +21,9 @@ public sealed class BookingInput
     [Required, StringLength(100)]
     public string Topic { get; set; } = string.Empty;
 
+    [Display(Name = "Allow other students to join")]
+    public bool AllowParticipants { get; set; }
+
     [Required, DataType(DataType.Date)]
     public DateOnly? Date { get; set; }
 

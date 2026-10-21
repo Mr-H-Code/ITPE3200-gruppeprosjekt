@@ -1,5 +1,7 @@
+@model IReadOnlyList<ITPE3200.Core.Sessions.StudySession>
 @{
     ViewData["Title"] = "Study Sessions";
+    var userId = (string)ViewBag.UserId;
 }
 
 <link rel="stylesheet" href="/css/studyrooms.css?v=1" />
@@ -19,8 +21,34 @@
         </a>
     </div>
 
-    <div class="session-card">
-        <p>No open study sessions yet.</p>
-    </div>
+    @if (!Model.Any())
+    {
+        <div class="session-card"><p>No open study sessions yet.</p></div>
+    }
+    else
+    {
+        <div class="sessions-list">
+            @foreach (var session in Model)
+            {
+                <div class="session-card">
+                    <div>
+                        <h3>@session.Title</h3>
+                        <p>@session.Subject · @session.Room.Name</p>
+                        <p>@session.StartTime.ToString("yyyy-MM-dd HH:mm") - @session.EndTime.ToString("HH:mm")</p>
+                    </div>
+                    @if (session.CreatedByUserId == userId)
+                    {
+                        <a asp-action="Chat" asp-route-id="@session.StudySessionId" class="back-button">Open chat</a>
+                    }
+                    else
+                    {
+                        <form asp-action="Join" asp-route-id="@session.StudySessionId" method="post">
+                            <button type="submit">Join and open chat</button>
+                        </form>
+                    }
+                </div>
+            }
+        </div>
+    }
 
 </div>
