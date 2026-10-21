@@ -203,6 +203,18 @@ body {
     background: white;
 }
 
+.booking-card .participants-checkbox {
+    display: flex;
+    align-items: center;
+    justify-content: flex-start;
+    gap: 8px;
+}
+
+.booking-card .participants-checkbox input {
+    width: auto;
+    margin: 0;
+}
+
 .booking-buttons {
     display: flex;
     justify-content: space-between;
