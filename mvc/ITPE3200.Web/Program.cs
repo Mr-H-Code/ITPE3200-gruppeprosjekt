@@ -116,6 +116,8 @@ builder.Services.AddAntiforgery(options =>
 
 builder.Services.AddScoped<InitialSetupAccess>();
 builder.Services.AddScoped<IRoomRepository, RoomRepository>();
+builder.Services.AddScoped<IBookingRepository, BookingRepository>();
+
 
 var app = builder.Build();
 
