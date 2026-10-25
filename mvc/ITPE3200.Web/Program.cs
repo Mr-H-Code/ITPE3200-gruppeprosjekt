@@ -120,6 +120,7 @@ builder.Services.AddScoped<IBookingRepository, BookingRepository>();
 builder.Services.AddScoped<IStudySessionRepository, StudySessionRepository>();
 builder.Services.AddScoped<ISessionParticipantRepository, SessionParticipantRepository>();
 builder.Services.AddScoped<ISessionMessageRepository, SessionMessageRepository>();
+builder.Services.AddScoped<IInitialSetupRepository, InitialSetupRepository>();
 
 var app = builder.Build();
 
