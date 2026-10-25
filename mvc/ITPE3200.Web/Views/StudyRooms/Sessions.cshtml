@@ -35,10 +35,15 @@
                         <h3>@session.Title</h3>
                         <p>@session.Subject · @session.Room.Name</p>
                         <p>@session.StartTime.ToString("yyyy-MM-dd HH:mm") - @session.EndTime.ToString("HH:mm")</p>
+                        <p>Participants: @(1 + session.Participants.Count) / @session.Room.Capacity</p>
                     </div>
-                    @if (session.CreatedByUserId == userId)
+                    @if (session.CreatedByUserId == userId || session.Participants.Any(p => p.UserId == userId))
                     {
                         <a asp-action="Chat" asp-route-id="@session.StudySessionId" class="back-button">Open chat</a>
+                    }
+                    else if (1 + session.Participants.Count >= session.Room.Capacity)
+                    {
+                        <span>Full</span>
                     }
                     else
                     {

@@ -162,24 +162,59 @@ public sealed class StudyRoomsController(ApplicationDbContext db, UserManager<Id
         if (userId is null)
             return Challenge();
 
-        var session = await db.StudySessions
-            .Include(studySession => studySession.Participants)
-            .SingleOrDefaultAsync(studySession => studySession.StudySessionId == id, cancellationToken);
-        if (session is null)
-            return NotFound();
-        if (session.AllowParticipants <= 0 || session.EndTime <= DateTime.Now)
-            return BadRequest("This study session is not open for participants.");
-        if (session.Participants.Any(participant => participant.UserId == userId))
-            return RedirectToAction(nameof(Chat), new { id });
-
-        db.SessionParticipants.Add(new SessionParticipant
+        try
         {
-            StudySessionId = id,
-            UserId = userId
-        });
-        await db.SaveChangesAsync(cancellationToken);
+            await using var transaction = await db.Database.BeginTransactionAsync(
+                IsolationLevel.Serializable, cancellationToken);
+            var session = await db.StudySessions
+                .Include(studySession => studySession.Room)
+                .Include(studySession => studySession.Participants)
+                .SingleOrDefaultAsync(studySession => studySession.StudySessionId == id, cancellationToken);
+            if (session is null)
+                return NotFound();
+            if (session.AllowParticipants <= 0 || session.EndTime <= DateTime.Now)
+                return BadRequest("This study session is not open for participants.");
+            if (session.CreatedByUserId == userId ||
+                session.Participants.Any(participant => participant.UserId == userId))
+                return RedirectToAction(nameof(Chat), new { id });
+            if (MemberCount(session) >= session.Room.Capacity)
+                return BadRequest("This study session is full.");
+
+            db.SessionParticipants.Add(new SessionParticipant
+            {
+                StudySessionId = id,
+                UserId = userId
+            });
+            await db.SaveChangesAsync(cancellationToken);
+            await transaction.CommitAsync(cancellationToken);
+        }
+        catch (Exception exception) when (IsDatabaseBusy(exception))
+        {
+            return StatusCode(StatusCodes.Status503ServiceUnavailable,
+                "The database is busy. Please try again shortly.");
+        }
         return RedirectToAction(nameof(Chat), new { id });
     }
+
+    [HttpPost]
+    public async Task<IActionResult> Leave(int id, CancellationToken cancellationToken)
+    {
+        var userId = users.GetUserId(User);
+        if (userId is null)
+            return Challenge();
+
+        var participant = await db.SessionParticipants.SingleOrDefaultAsync(
+            p => p.StudySessionId == id && p.UserId == userId, cancellationToken);
+        if (participant is null)
+            return NotFound();
+
+        db.SessionParticipants.Remove(participant);
+        await db.SaveChangesAsync(cancellationToken);
+        return RedirectToAction(nameof(Sessions));
+    }
+
+    // The creator always occupies one place in the room.
+    private static int MemberCount(StudySession session) => 1 + session.Participants.Count;
 
     [HttpGet]
     public async Task<IActionResult> Chat(int id, CancellationToken cancellationToken)
@@ -270,6 +305,7 @@ public sealed class StudyRoomsController(ApplicationDbContext db, UserManager<Id
     {
         return await db.StudySessions
             .Include(session => session.Room)
+            .Include(session => session.Participants)
             .SingleOrDefaultAsync(session => session.StudySessionId == id &&
                 (session.CreatedByUserId == userId ||
                  session.Participants.Any(participant => participant.UserId == userId)),
@@ -291,6 +327,7 @@ public sealed class StudyRoomsController(ApplicationDbContext db, UserManager<Id
         return new SessionChatViewModel
         {
             Session = session,
+            UserId = users.GetUserId(User) ?? string.Empty,
             Messages = messages,
             SenderNames = senderNames
         };

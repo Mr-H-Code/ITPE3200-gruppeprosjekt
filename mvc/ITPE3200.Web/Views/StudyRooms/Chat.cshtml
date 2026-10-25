@@ -9,8 +9,17 @@
             <div>
                 <h1>@Model.Session.Title</h1>
                 <p>@Model.Session.Subject · @Model.Session.Room.Name</p>
+                <p>Participants: @Model.MemberCount / @Model.Session.Room.Capacity</p>
             </div>
-            <a asp-action="Sessions" class="back-button">Sessions</a>
+            <div class="chat-header-actions">
+                <a asp-action="Sessions" class="back-button">Sessions</a>
+                @if (!Model.IsOwner)
+                {
+                    <form asp-action="Leave" asp-route-id="@Model.Session.StudySessionId"                     method="post">
+                                            <button type="submit" class="leave-button">Leave group</button>
+                    </form>
+                }
+            </div>
         </div>
         <div class="chat-messages">
             @if (!Model.Messages.Any())

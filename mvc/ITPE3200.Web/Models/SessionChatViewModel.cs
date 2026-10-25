@@ -7,6 +7,12 @@ public sealed class SessionChatViewModel
 {
     public StudySession Session { get; init; } = null!;
 
+    public string UserId { get; init; } = string.Empty;
+
+    public int MemberCount => 1 + Session.Participants.Count;
+
+    public bool IsOwner => Session.CreatedByUserId == UserId;
+
     public IReadOnlyList<SessionMessage> Messages { get; init; } = [];
 
     public IReadOnlyDictionary<string, string> SenderNames { get; init; } =
