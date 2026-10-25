@@ -9,6 +9,7 @@ using Microsoft.AspNetCore.Mvc.Controllers;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using ITPE3200.Web.Features.Authentication.Setup;
+using Serilog;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -121,6 +122,12 @@ builder.Services.AddScoped<IStudySessionRepository, StudySessionRepository>();
 builder.Services.AddScoped<ISessionParticipantRepository, SessionParticipantRepository>();
 builder.Services.AddScoped<ISessionMessageRepository, SessionMessageRepository>();
 builder.Services.AddScoped<IInitialSetupRepository, InitialSetupRepository>();
+
+// Warnings and errors (including repository errors) are written to a log file.
+var loggerConfiguration = new LoggerConfiguration()
+    .MinimumLevel.Warning()
+    .WriteTo.File($"Logs/app_{DateTime.Now:yyyyMMdd_HHmmss}.log");
+builder.Logging.AddSerilog(loggerConfiguration.CreateLogger());
 
 var app = builder.Build();
 
