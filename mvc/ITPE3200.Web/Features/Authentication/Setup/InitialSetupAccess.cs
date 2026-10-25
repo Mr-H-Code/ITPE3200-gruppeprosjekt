@@ -1,12 +1,11 @@
 using System.Security.Cryptography;
 using System.Text;
 using ITPE3200.Infrastructure.Data;
-using Microsoft.EntityFrameworkCore;
 
 namespace ITPE3200.Web.Features.Authentication.Setup;
 
 public sealed class InitialSetupAccess(
-    ApplicationDbContext db,
+    IInitialSetupRepository setupRepository,
     IWebHostEnvironment environment,
     IConfiguration configuration)
 {
@@ -14,8 +13,7 @@ public sealed class InitialSetupAccess(
 
     public async Task<bool> IsAvailableAsync() =>
         (!RequiresKey || !string.IsNullOrWhiteSpace(configuration["InitialSetup:Key"])) &&
-        !await db.InitialSetupCompletions.AnyAsync() &&
-        !await db.Users.AnyAsync();
+        await setupRepository.IsAvailable();
 
     public bool AcceptsKey(string? key) =>
         !RequiresKey ||
