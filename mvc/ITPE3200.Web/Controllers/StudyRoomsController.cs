@@ -54,6 +54,7 @@ public sealed class StudyRoomsController(
         var (start, end) = BookingRules.GetSlot(input.Date!.Value, input.TimeSlot);
         var booking = new Booking
         {
+            UserId = userId,
             RoomId = input.RoomId,
             StartTime = start,
             EndTime = end,
