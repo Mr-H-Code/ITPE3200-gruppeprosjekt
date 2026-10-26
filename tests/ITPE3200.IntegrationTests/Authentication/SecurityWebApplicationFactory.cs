@@ -14,6 +14,10 @@ namespace ITPE3200.IntegrationTests.Authentication;
 
 public sealed class SecurityWebApplicationFactory : WebApplicationFactory<Program>
 {
+    // Many test apps share one process; avoid exhausting Linux file watchers.
+    static SecurityWebApplicationFactory() =>
+        Environment.SetEnvironmentVariable("DOTNET_USE_POLLING_FILE_WATCHER", "1");
+
     private readonly SqliteConnection _connection;
     private readonly bool _fileDatabase;
     private readonly string _environment;
