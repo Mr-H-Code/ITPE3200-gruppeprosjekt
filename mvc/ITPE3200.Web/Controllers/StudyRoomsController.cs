@@ -52,10 +52,8 @@ public sealed class StudyRoomsController(
 
         // This single-time-zone MVP stores the app server's local wall-clock times.
         var (start, end) = BookingRules.GetSlot(input.Date!.Value, input.TimeSlot);
-
         var booking = new Booking
         {
-            UserId = userId,
             RoomId = input.RoomId,
             StartTime = start,
             EndTime = end,
