@@ -1,3 +1,4 @@
+using System.Reflection;
 using System.Diagnostics;
 using System.Net;
 using System.Text.RegularExpressions;
@@ -113,7 +114,9 @@ public sealed class AccountAdministrationTests
             {
                 WorkingDirectory = root, RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false
             };
-            foreach (var argument in new[] { "run", "--no-build", "--no-launch-profile", "--", "--issue-admin-reset", Admin })
+            var configuration = typeof(Program).Assembly
+                .GetCustomAttribute<AssemblyConfigurationAttribute>()!.Configuration;
+            foreach (var argument in new[] { "run", "--no-build", "--no-launch-profile", "--configuration", configuration, "--", "--issue-admin-reset", Admin })
                 info.ArgumentList.Add(argument);
             info.Environment["DOTNET_ENVIRONMENT"] = "Production";
             info.Environment["ASPNETCORE_ENVIRONMENT"] = "Production";
