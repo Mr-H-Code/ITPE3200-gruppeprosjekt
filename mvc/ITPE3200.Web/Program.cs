@@ -12,6 +12,7 @@ using Microsoft.AspNetCore.Mvc.Controllers;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using ITPE3200.Web.Features.Authentication.Setup;
+using Serilog;
 using ITPE3200.Web.Features.Authentication;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -147,6 +148,18 @@ builder.Services.AddAntiforgery(options =>
     options.Cookie.SecurePolicy = CookieSecurePolicy.Always);
 
 builder.Services.AddScoped<InitialSetupAccess>();
+builder.Services.AddScoped<IRoomRepository, RoomRepository>();
+builder.Services.AddScoped<IBookingRepository, BookingRepository>();
+builder.Services.AddScoped<IStudySessionRepository, StudySessionRepository>();
+builder.Services.AddScoped<ISessionParticipantRepository, SessionParticipantRepository>();
+builder.Services.AddScoped<ISessionMessageRepository, SessionMessageRepository>();
+builder.Services.AddScoped<IInitialSetupRepository, InitialSetupRepository>();
+
+// Warnings and errors (including repository errors) are written to a log file.
+var loggerConfiguration = new LoggerConfiguration()
+    .MinimumLevel.Warning()
+    .WriteTo.File($"Logs/app_{DateTime.Now:yyyyMMdd_HHmmss}.log");
+builder.Logging.AddSerilog(loggerConfiguration.CreateLogger());
 
 var app = builder.Build();
 
@@ -175,10 +188,7 @@ if (args.Contains("--issue-admin-reset", StringComparer.Ordinal))
 
 if (app.Environment.IsDevelopment())
 {
-    using var scope = app.Services.CreateScope();
-    var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
-    await db.Database.MigrateAsync();
-    await RoomSeeder.SeedAsync(db);
+    DBInit.Seed(app);
 }
 
 if (!app.Environment.IsDevelopment())

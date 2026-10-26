@@ -1,4 +1,3 @@
-using System.Data;
 using ITPE3200.Core.Bookings;
 using ITPE3200.Core.Sessions;
 using ITPE3200.Infrastructure.Data;
@@ -6,13 +5,18 @@ using ITPE3200.Web.Models;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
-using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 
 namespace ITPE3200.Web.Controllers;
 
 [Authorize]
-public sealed class StudyRoomsController(ApplicationDbContext db, UserManager<IdentityUser> users) : Controller
+public sealed class StudyRoomsController(
+    IRoomRepository rooms,
+    IBookingRepository bookings,
+    IStudySessionRepository sessions,
+    ISessionParticipantRepository participants,
+    ISessionMessageRepository messages,
+    UserManager<IdentityUser> users) : Controller
 {
     [HttpGet]
     public IActionResult Index() => RedirectToAction("Index", "Dashboard");
@@ -34,14 +38,15 @@ public sealed class StudyRoomsController(ApplicationDbContext db, UserManager<Id
     private async Task<IActionResult> SaveBookingAsync(BookingInput input, int? id, CancellationToken cancellationToken)
     {
         input.BookingId = id;
+        var userId = users.GetUserId(User);
         if (!ModelState.IsValid)
         {
-            if (id.HasValue && !await OwnedBookings().AnyAsync(booking => booking.BookingId == id.Value, cancellationToken))
+            if (id.HasValue && (userId is null ||
+                await bookings.GetOwnedById(userId, id.Value) is null))
                 return NotFound();
             return await BookingViewAsync(input, cancellationToken);
         }
 
-        var userId = users.GetUserId(User);
         if (userId is null)
             return Challenge();
 
@@ -70,81 +75,177 @@ public sealed class StudyRoomsController(ApplicationDbContext db, UserManager<Id
 
             booking ??= new Booking
             {
-                UserId = userId,
-                StudySession = new StudySession { CreatedByUserId = userId }
-            };
-            booking.RoomId = booking.StudySession.RoomId = input.RoomId;
-            booking.StartTime = booking.StudySession.StartTime = start;
-            booking.EndTime = booking.StudySession.EndTime = end;
-            booking.StudySession.Title = input.Topic.Trim();
-            booking.StudySession.Subject = input.Subject.Trim();
-            if (!id.HasValue)
-                db.Bookings.Add(booking);
-            await db.SaveChangesAsync(cancellationToken);
-            await transaction.CommitAsync(cancellationToken);
-            return RedirectToAction(nameof(Details), new { id = booking.BookingId });
-        }
-        catch (Exception exception) when (IsDatabaseBusy(exception))
+                CreatedByUserId = userId,
+                RoomId = input.RoomId,
+                StartTime = start,
+                EndTime = end,
+                Title = input.Topic.Trim(),
+                Subject = input.Subject.Trim(),
+                AllowParticipants = input.AllowParticipants ? 1 : 0
+            }
+        };
+
+        var result = await bookings.SaveOwned(booking, userId, id);
+        return result.Status switch
         {
-            return await BookingFailureAsync(input, "The database is busy. Please try again shortly.", cancellationToken);
-        }
+            BookingSaveStatus.Saved =>
+                RedirectToAction(nameof(Details), new { id = result.Booking!.BookingId }),
+            BookingSaveStatus.NotFound => NotFound(),
+            BookingSaveStatus.InThePast =>
+                await BookingFailureAsync(input, "The booking must start in the future.", cancellationToken),
+            BookingSaveStatus.RoomUnavailable =>
+                await BookingFailureAsync(input, "Choose an enabled room that exists.", cancellationToken),
+            BookingSaveStatus.Conflict =>
+                await BookingFailureAsync(input,
+                    "This room is already booked for that time. Choose another room or time.", cancellationToken),
+            _ => await BookingFailureAsync(input,
+                "The database is busy. Please try again shortly.", cancellationToken)
+        };
     }
 
     [HttpGet]
-    public async Task<IActionResult> MyBookings(CancellationToken cancellationToken) =>
-        View(await OwnedBookings().AsNoTracking().OrderBy(booking => booking.StartTime).ToListAsync(cancellationToken));
+    public async Task<IActionResult> MyBookings(CancellationToken cancellationToken)
+    {
+        var userId = users.GetUserId(User);
+        if (userId is null)
+            return Challenge();
+        return View((await bookings.GetByUser(userId))?.ToList() ?? []);
+    }
 
     [HttpGet]
     public async Task<IActionResult> Details(int id, CancellationToken cancellationToken)
     {
-        var booking = await OwnedBookings().AsNoTracking()
-            .SingleOrDefaultAsync(booking => booking.BookingId == id, cancellationToken);
+        var userId = users.GetUserId(User);
+        if (userId is null)
+            return Challenge();
+        var booking = await bookings.GetOwnedById(userId, id);
         return booking is null ? NotFound() : View(booking);
     }
 
     [HttpGet]
     public async Task<IActionResult> Delete(int id, CancellationToken cancellationToken)
     {
-        var booking = await OwnedBookings().AsNoTracking()
-            .SingleOrDefaultAsync(booking => booking.BookingId == id, cancellationToken);
+        var userId = users.GetUserId(User);
+        if (userId is null)
+            return Challenge();
+        var booking = await bookings.GetOwnedById(userId, id);
         return booking is null ? NotFound() : View(booking);
     }
 
     [HttpPost, ActionName(nameof(Delete))]
     public async Task<IActionResult> DeleteConfirmed(int id, CancellationToken cancellationToken)
     {
-        try
+        var userId = users.GetUserId(User);
+        if (userId is null)
+            return Challenge();
+
+        // The repository repeats the ownership check, even if the confirmation page was bypassed.
+        var result = await bookings.DeleteOwned(userId, id);
+        switch (result)
         {
-            await using var transaction = await db.Database.BeginTransactionAsync(
-                IsolationLevel.Serializable, cancellationToken);
-            // Repeat the ownership check on POST, even if the confirmation page was bypassed.
-            var booking = await OwnedBookings()
-                .SingleOrDefaultAsync(booking => booking.BookingId == id, cancellationToken);
-            if (booking is null)
+            case BookingDeleteStatus.Deleted:
+                return RedirectToAction(nameof(MyBookings));
+            case BookingDeleteStatus.NotFound:
                 return NotFound();
-            db.Bookings.Remove(booking);
-            db.StudySessions.Remove(booking.StudySession);
-            await db.SaveChangesAsync(cancellationToken);
-            await transaction.CommitAsync(cancellationToken);
-            return RedirectToAction(nameof(MyBookings));
-        }
-        catch (Exception exception) when (IsDatabaseBusy(exception))
-        {
-            db.ChangeTracker.Clear();
-            ModelState.AddModelError(string.Empty, "The database is busy. Please try again shortly.");
-            return await Delete(id, cancellationToken);
+            default:
+                ModelState.AddModelError(string.Empty, "The database is busy. Please try again shortly.");
+                return await Delete(id, cancellationToken);
         }
     }
 
-    // Session participation is deferred.
     [HttpGet]
-    public IActionResult Sessions() => View();
+    public async Task<IActionResult> Sessions(CancellationToken cancellationToken)
+    {
+        ViewBag.UserId = users.GetUserId(User);
+        return View((await sessions.GetOpenUpcoming())?.ToList() ?? []);
+    }
+
+    [HttpPost]
+    public async Task<IActionResult> Join(int id, CancellationToken cancellationToken)
+    {
+        var userId = users.GetUserId(User);
+        if (userId is null)
+            return Challenge();
+
+        var result = await participants.Join(id, userId);
+        return result switch
+        {
+            SessionJoinStatus.NotFound => NotFound(),
+            SessionJoinStatus.Closed => BadRequest("This study session is not open for participants."),
+            SessionJoinStatus.Full => BadRequest("This study session is full."),
+            SessionJoinStatus.Failed => StatusCode(StatusCodes.Status503ServiceUnavailable,
+                "The database is busy. Please try again shortly."),
+            _ => RedirectToAction(nameof(Chat), new { id })
+        };
+    }
+
+    [HttpPost]
+    public async Task<IActionResult> Leave(int id, CancellationToken cancellationToken)
+    {
+        var userId = users.GetUserId(User);
+        if (userId is null)
+            return Challenge();
+
+        var result = await participants.Leave(id, userId);
+        return result switch
+        {
+            SessionLeaveStatus.Left => RedirectToAction(nameof(Sessions)),
+            SessionLeaveStatus.NotFound => NotFound(),
+            _ => StatusCode(StatusCodes.Status503ServiceUnavailable,
+                "The database is busy. Please try again shortly.")
+        };
+    }
+
+    [HttpGet]
+    public async Task<IActionResult> Chat(int id, CancellationToken cancellationToken)
+    {
+        var userId = users.GetUserId(User);
+        if (userId is null)
+            return Challenge();
+
+        var session = await sessions.GetForChat(id, userId);
+        if (session is null)
+            return NotFound();
+
+        var chatMessages = (await messages.GetBySession(id))?.ToList() ?? [];
+        return View(await ChatViewModelAsync(session, chatMessages, cancellationToken));
+    }
+
+    [HttpPost]
+    public async Task<IActionResult> Chat(int id, SessionMessageInput input, CancellationToken cancellationToken)
+    {
+        var userId = users.GetUserId(User);
+        if (userId is null)
+            return Challenge();
+
+        var session = await sessions.GetForChat(id, userId);
+        if (session is null)
+            return NotFound();
+        if (!ModelState.IsValid)
+        {
+            var chatMessages = (await messages.GetBySession(id))?.ToList() ?? [];
+            return View(await ChatViewModelAsync(session, chatMessages, cancellationToken));
+        }
+
+        var created = await messages.Create(new SessionMessage
+        {
+            StudySessionId = id,
+            UserId = userId,
+            Content = input.Content.Trim()
+        });
+        if (!created)
+            return StatusCode(StatusCodes.Status503ServiceUnavailable,
+                "The message could not be sent. Please try again shortly.");
+        return RedirectToAction(nameof(Chat), new { id });
+    }
 
     [HttpGet]
     public async Task<IActionResult> Edit(int id, CancellationToken cancellationToken)
     {
-        var booking = await OwnedBookings().AsNoTracking()
-            .SingleOrDefaultAsync(booking => booking.BookingId == id, cancellationToken);
+        var userId = users.GetUserId(User);
+        if (userId is null)
+            return Challenge();
+        var booking = await bookings.GetOwnedById(userId, id);
         if (booking is null)
             return NotFound();
         return await BookingViewAsync(new BookingInput
@@ -153,6 +254,7 @@ public sealed class StudyRoomsController(ApplicationDbContext db, UserManager<Id
             RoomId = booking.RoomId,
             Subject = booking.StudySession.Subject,
             Topic = booking.StudySession.Title,
+            AllowParticipants = booking.StudySession.AllowParticipants > 0,
             Date = DateOnly.FromDateTime(booking.StartTime),
             TimeSlot = (booking.StartTime.Hour - 6) / 2
         }, cancellationToken);
@@ -162,18 +264,31 @@ public sealed class StudyRoomsController(ApplicationDbContext db, UserManager<Id
     public Task<IActionResult> Edit(int id, BookingInput input, CancellationToken cancellationToken) =>
         SaveBookingAsync(input, id, cancellationToken);
 
-    private IQueryable<Booking> OwnedBookings()
-    {
-        var userId = users.GetUserId(User);
-        return db.Bookings.Where(booking => booking.UserId == userId)
-            .Include(booking => booking.Room).Include(booking => booking.StudySession);
-    }
-
     private async Task<IActionResult> BookingViewAsync(BookingInput input, CancellationToken cancellationToken)
     {
-        input.Rooms = await db.Rooms.AsNoTracking().Where(room => room.IsAvailable)
-            .OrderBy(room => room.Name).ToListAsync(cancellationToken);
+        input.Rooms = (await rooms.GetAvailable())?.ToList() ?? [];
         return View("Booking", input);
+    }
+
+    private async Task<SessionChatViewModel> ChatViewModelAsync(
+        StudySession session, IReadOnlyList<SessionMessage> chatMessages,
+        CancellationToken cancellationToken)
+    {
+        var userIds = chatMessages.Select(message => message.UserId).Distinct().ToList();
+        var senderNames = await users.Users
+            .Where(user => userIds.Contains(user.Id))
+            .ToDictionaryAsync(
+                user => user.Id,
+                user => user.Email ?? "Unknown user",
+                cancellationToken);
+
+        return new SessionChatViewModel
+        {
+            Session = session,
+            UserId = users.GetUserId(User) ?? string.Empty,
+            Messages = chatMessages,
+            SenderNames = senderNames
+        };
     }
 
     private Task<IActionResult> BookingFailureAsync(BookingInput input, string message, CancellationToken cancellationToken)
@@ -181,7 +296,4 @@ public sealed class StudyRoomsController(ApplicationDbContext db, UserManager<Id
         ModelState.AddModelError(string.Empty, message);
         return BookingViewAsync(input, cancellationToken);
     }
-
-    private static bool IsDatabaseBusy(Exception exception) => exception is SqliteException { SqliteErrorCode: 5 or 6 } ||
-        exception is DbUpdateException { InnerException: SqliteException { SqliteErrorCode: 5 or 6 } };
 }

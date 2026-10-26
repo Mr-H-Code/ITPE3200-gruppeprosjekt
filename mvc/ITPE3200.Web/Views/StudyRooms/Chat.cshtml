@@ -1,0 +1,57 @@
+@model ITPE3200.Web.Models.SessionChatViewModel
+@{
+    ViewData["Title"] = "Study session chat";
+}
+<link rel="stylesheet" href="~/css/studyrooms.css" asp-append-version="true" />
+<div class="details-page">
+    <div class="details-card">
+        <div class="details-header">
+            <div>
+                <h1>@Model.Session.Title</h1>
+                <p>@Model.Session.Subject · @Model.Session.Room.Name</p>
+                <p>Participants: @Model.MemberCount / @Model.Session.Room.Capacity</p>
+            </div>
+            <div class="chat-header-actions">
+                <a asp-action="Sessions" class="back-button">Sessions</a>
+                @if (!Model.IsOwner)
+                {
+                    <form asp-action="Leave" asp-route-id="@Model.Session.StudySessionId"                     method="post">
+                                            <button type="submit" class="leave-button">Leave group</button>
+                    </form>
+                }
+            </div>
+        </div>
+        <div class="chat-messages">
+            @if (!Model.Messages.Any())
+            {
+                <p>No messages yet. Start the conversation.</p>
+            }
+            else
+            {
+                @foreach (var message in Model.Messages)
+                {
+                    <div class="chat-message">
+                        <strong>
+                            @(Model.SenderNames.TryGetValue(message.UserId, out var sender)
+                                ? sender
+                                : "Unknown user")
+                        </strong>
+                        <p>@message.Content</p>
+                        <small>@message.CreatedAt.ToString("yyyy-MM-dd HH:mm")</small>
+                    </div>
+                }
+            }
+        </div>
+        <form asp-action="Chat" asp-route-id="@Model.Session.StudySessionId" method="post">
+            <div asp-validation-summary="All" class="text-danger" role="alert"></div>
+            <textarea name="Content" maxlength="1000" required placeholder="Write a message"></textarea>
+            <div class="booking-buttons">
+                <span></span>
+                <button type="submit">Send message</button>
+            </div>
+        </form>
+    </div>
+</div>
+@section Scripts {
+    <partial name="_ValidationScriptsPartial" />
+}

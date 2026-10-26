@@ -20,6 +20,12 @@ public sealed class ApplicationDbContext : IdentityDbContext<IdentityUser>
 
     public DbSet<Booking> Bookings =>
         Set<Booking>();
+
+    public DbSet<SessionParticipant> SessionParticipants =>
+        Set<SessionParticipant>();
+
+    public DbSet<SessionMessage> SessionMessages =>
+        Set<SessionMessage>();
     
     public ApplicationDbContext(DbContextOptions<ApplicationDbContext> options)
         : base(options)
@@ -55,6 +61,25 @@ public sealed class ApplicationDbContext : IdentityDbContext<IdentityUser>
                 .WithMany(room => room.StudySessions)
                 .HasForeignKey(studySession => studySession.RoomId)
                 .OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<SessionParticipant>(entity =>
+        {
+            entity.HasOne(participant => participant.StudySession)
+                .WithMany(session => session.Participants)
+                .HasForeignKey(participant => participant.StudySessionId)
+                .OnDelete(DeleteBehavior.Cascade);
+
+            entity.HasIndex(participant => new { participant.StudySessionId, participant.UserId })
+                .IsUnique();
+        });
+
+        modelBuilder.Entity<SessionMessage>(entity =>
+        {
+            entity.HasOne(message => message.StudySession)
+                .WithMany(session => session.Messages)
+                .HasForeignKey(message => message.StudySessionId)
+                .OnDelete(DeleteBehavior.Cascade);
         });
     }
 }

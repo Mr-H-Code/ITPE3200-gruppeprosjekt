@@ -203,6 +203,18 @@ body {
     background: white;
 }
 
+.booking-card .participants-checkbox {
+    display: flex;
+    align-items: center;
+    justify-content: flex-start;
+    gap: 8px;
+}
+
+.booking-card .participants-checkbox input {
+    width: auto;
+    margin: 0;
+}
+
 .booking-buttons {
     display: flex;
     justify-content: space-between;
@@ -417,6 +429,38 @@ body {
     color: #555;
 }
 
+.chat-messages {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    margin-bottom: 20px;
+}
+
+.chat-message {
+    padding: 12px 14px;
+    border-radius: 8px;
+    background: #f3f4f6;
+}
+
+.chat-message p {
+    margin: 0 0 5px;
+    white-space: pre-wrap;
+}
+
+.chat-message small {
+    color: #666;
+}
+
+.details-card textarea {
+    width: 100%;
+    min-height: 80px;
+    padding: 10px;
+    border: 1px solid #ccc;
+    border-radius: 6px;
+    box-sizing: border-box;
+    resize: vertical;
+}
+
 /* DELETE BUTTON */
 
 .delete-button {
@@ -438,6 +482,32 @@ body {
 .my-bookings-link:hover,
 .back-button:hover {
     background: #f3f4f6;
+}
+
+.chat-header-actions {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+}
+
+.chat-header-actions form {
+    margin: 0;
+}
+
+.leave-button {
+    border: 1px solid #e0b4b4;
+    background: #fff5f5;
+    color: #b42318;
+    padding: 9px 16px;
+    border-radius: 6px;
+    font-size: 14px;
+    cursor: pointer;
+}
+
+.leave-button:hover {
+    background: #b42318;
+    border-color: #b42318;
+    color: white;
 }
 
 .room-row a:hover,

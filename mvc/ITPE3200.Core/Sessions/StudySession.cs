@@ -31,4 +31,8 @@ public class StudySession
 	public Room Room { get; set; } = null!;
 
 	public ICollection<Booking> Bookings { get; set;} = new List<Booking>();
+
+	public ICollection<SessionParticipant> Participants { get; set; } = new List<SessionParticipant>();
+
+	public ICollection<SessionMessage> Messages { get; set; } = new List<SessionMessage>();
 }

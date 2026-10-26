@@ -1,10 +1,8 @@
-using System.Data;
 using ITPE3200.Infrastructure.Data;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
-using Microsoft.EntityFrameworkCore;
 
 namespace ITPE3200.Web.Features.Authentication.Setup;
 
@@ -12,7 +10,7 @@ namespace ITPE3200.Web.Features.Authentication.Setup;
 [EnableRateLimiting("authentication")]
 [Route("setup")]
 public sealed class SetupController(
-    ApplicationDbContext db,
+    IInitialSetupRepository setupRepository,
     UserManager<IdentityUser> users,
     RoleManager<IdentityRole> roles,
     SignInManager<IdentityUser> signIn,
@@ -42,32 +40,30 @@ public sealed class SetupController(
         var email = input.Email.Trim();
         var user = new IdentityUser { UserName = email, Email = email };
 
-        await using (var transaction =
-            await db.Database.BeginTransactionAsync(IsolationLevel.Serializable))
+        IdentityResult? setupResult = null;
+        var setupCompleted = await setupRepository.RunSetup(async () =>
         {
             // Recheck after SQLite has acquired the transaction's writelock, avoiding race conditions.
             if (!await access.IsAvailableAsync())
-                return NotFound();
+                return false;
 
-            var result = await users.CreateAsync(user, input.Password);
-            if (!result.Succeeded)
-                return Failure(input, result);
+            setupResult = await users.CreateAsync(user, input.Password);
+            if (!setupResult.Succeeded)
+                return false;
 
             if (!await roles.RoleExistsAsync("Admin"))
             {
-                result = await roles.CreateAsync(new IdentityRole("Admin"));
-                if (!result.Succeeded)
-                    return Failure(input, result);
+                setupResult = await roles.CreateAsync(new IdentityRole("Admin"));
+                if (!setupResult.Succeeded)
+                    return false;
             }
 
-            result = await users.AddToRoleAsync(user, "Admin");
-            if (!result.Succeeded)
-                return Failure(input, result);
+            setupResult = await users.AddToRoleAsync(user, "Admin");
+            return setupResult.Succeeded;
+        });
 
-            db.InitialSetupCompletions.Add(new InitialSetupCompletion());
-            await db.SaveChangesAsync();
-            await transaction.CommitAsync();
-        }
+        if (!setupCompleted)
+            return setupResult is { Succeeded: false } ? Failure(input, setupResult) : NotFound();
 
         await signIn.SignInAsync(user, isPersistent: false);
         return Redirect("/dashboard");
