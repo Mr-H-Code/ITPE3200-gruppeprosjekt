@@ -52,28 +52,12 @@ public sealed class StudyRoomsController(
 
         // This single-time-zone MVP stores the app server's local wall-clock times.
         var (start, end) = BookingRules.GetSlot(input.Date!.Value, input.TimeSlot);
-        try
+        var booking = new Booking
         {
-            // SQLite takes the write lock here, BEFORE checking for conflicts.
-            await using var transaction = await db.Database.BeginTransactionAsync(
-                IsolationLevel.Serializable, cancellationToken);
-
-            var booking = id.HasValue
-                ? await OwnedBookings().SingleOrDefaultAsync(booking => booking.BookingId == id.Value, cancellationToken)
-                : null;
-            if (id.HasValue && booking is null)
-                return NotFound();
-
-            if (start <= DateTime.Now)
-                return await BookingFailureAsync(input, "The booking must start in the future.", cancellationToken);
-            if (!await db.Rooms.AnyAsync(room => room.RoomId == input.RoomId && room.IsAvailable, cancellationToken))
-                return await BookingFailureAsync(input, "Choose an enabled room that exists.", cancellationToken);
-            if (await db.Bookings.AnyAsync(
-                    BookingRules.ConflictsWith(input.RoomId, start, end, id), cancellationToken))
-                return await BookingFailureAsync(input,
-                    "This room is already booked for that time. Choose another room or time.", cancellationToken);
-
-            booking ??= new Booking
+            RoomId = input.RoomId,
+            StartTime = start,
+            EndTime = end,
+            StudySession = new StudySession
             {
                 CreatedByUserId = userId,
                 RoomId = input.RoomId,

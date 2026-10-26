@@ -145,9 +145,8 @@ public class BookingRepository : IBookingRepository
                 return new BookingSaveResult(BookingSaveStatus.InThePast);
             if (!await _db.Rooms.AnyAsync(r => r.RoomId == booking.RoomId && r.IsAvailable))
                 return new BookingSaveResult(BookingSaveStatus.RoomUnavailable);
-            if (await _db.Bookings.AnyAsync(b => b.BookingId != (id ?? 0) &&
-                    b.RoomId == booking.RoomId &&
-                    b.StartTime < booking.EndTime && b.EndTime > booking.StartTime))
+            if (await _db.Bookings.AnyAsync(
+                    BookingRules.ConflictsWith(booking.RoomId, booking.StartTime, booking.EndTime, id)))
                 return new BookingSaveResult(BookingSaveStatus.Conflict);
 
             if (existing == null)
