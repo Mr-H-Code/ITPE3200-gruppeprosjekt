@@ -82,3 +82,34 @@ public DbSet<Room> Rooms => Set<Room>();
 Start appen igjen. Ved lokal kjøring oppdateres databasen automatisk med migrasjonene.
 
 Hvilken SQLite-fil som brukes, styres av `ConnectionStrings:DefaultConnection` i mvc/ITPE3200.Web/appsettings.Development.json.
+
+## MVC authentication additions
+
+Manual invitations remain supported. Email delivery and email verification are not configured.
+
+- Student accounts now lists pending/active/suspended students, with suspend/reactivate and reset-link actions.
+- Verify the student's identity outside the app before privately sharing a password-reset link.
+- Issuing a reset link revokes previous links and existing sessions. The student's old password remains usable until changed.
+- Links last one hour. Activation works only before the first password; recovery works only after activation.
+- Change password requires the current password and signs the user out afterward.
+- Account security supports optional authenticator 2FA through QR scanning, manual secret entry, or the displayed otpauth setup link.
+- Save recovery codes when they are displayed. They cannot be displayed again; replacing them invalidates the old set.
+- Password reset preserves 2FA. Losing an authenticator requires a saved recovery code; losing both requires separate operator intervention.
+
+An operator can recover an administrator password from the `mvc/` directory:
+
+```bash
+dotnet run --project ITPE3200.Web --launch-profile https -- --issue-admin-reset admin@example.test
+```
+
+Use the affected installation's database, PublicOrigin and Data Protection keys. The command prints a private one-hour reset link and exits without starting the web server. It does not disable 2FA, create accounts, grant roles, or reopen setup. Open the link while the normal web app is running.
+
+The six-step replay bundle is in `Dokumenter/mvc-auth-steps/`. Its commands apply patches to a copy of the starting version; this workspace already contains the implementation.
+
+Run the integration suite from `mvc/`:
+
+```bash
+DOTNET_USE_POLLING_FILE_WATCHER=1 DOTNET_HOSTBUILDER__RELOADCONFIGONCHANGE=false dotnet test ../tests/ITPE3200.IntegrationTests/ITPE3200.IntegrationTests.csproj -m:1 -nr:false
+```
+
+The two environment settings avoid local Linux file-watcher exhaustion; they do not change the application security policy. Unit and acceptance test projects remain separate from these integration tests.

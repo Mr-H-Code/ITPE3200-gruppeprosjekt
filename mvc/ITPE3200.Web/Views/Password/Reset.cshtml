@@ -1,0 +1,15 @@
+@model ITPE3200.Web.Features.Authentication.PasswordLinkInput
+@{ ViewData["Title"] = "Reset password"; }
+<h1>Reset password</h1>
+<p>Choose a new password. This does not disable two-factor authentication.</p>
+<form asp-controller="Password" asp-action="Reset" method="post">
+    <div asp-validation-summary="All" class="text-danger"></div>
+    <input asp-for="UserId" type="hidden" />
+    <input asp-for="Token" type="hidden" />
+    <label asp-for="Password"></label>
+    <input asp-for="Password" class="form-control" autocomplete="new-password" />
+    <p>Choose 15–128 characters; spaces are allowed.</p>
+    <label asp-for="ConfirmPassword">Confirm password</label>
+    <input asp-for="ConfirmPassword" class="form-control" autocomplete="new-password" />
+    <button class="btn btn-primary mt-3" type="submit">Reset password</button>
+</form>

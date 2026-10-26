@@ -32,12 +32,15 @@
                                 <a class="nav-link text-dark" href="/dashboard">Dashboard</a>
                             </li>
                             <li class="nav-item">
-                                <a class="nav-link text-dark" asp-controller="StudyRooms" asp-action="Sessions">Study sessions</a>
+                                <a class="nav-link text-dark" asp-controller="Password" asp-action="Change">Change password</a>
+                            </li>
+                            <li class="nav-item">
+                                <a class="nav-link text-dark" asp-controller="Security" asp-action="Index">Account security</a>
                             </li>
                             @if (User.IsInRole("Admin"))
                             {
                                 <li class="nav-item">
-                                    <a class="nav-link text-dark" asp-controller="StudentAccounts" asp-action="Create">Student accounts</a>
+                                    <a class="nav-link text-dark" asp-controller="StudentAccounts" asp-action="Index">Student accounts</a>
                                 </li>
                             }
                             <li class="nav-item">

@@ -34,8 +34,8 @@ public sealed class AuthenticationReviewTests
 
         Assert.Equal(new[]
         {
-            "Account.Login", "Activation.Index", "Home.Error",
-            "Home.Index", "Home.Privacy", "Setup.Index"
+            "Account.Login", "Account.TwoFactor", "Activation.Index", "Home.Error",
+            "Home.Index", "Home.Privacy", "Password.Reset", "Setup.Index"
         }, anonymousActions);
     }
 

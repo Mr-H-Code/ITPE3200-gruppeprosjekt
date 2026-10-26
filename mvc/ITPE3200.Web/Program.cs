@@ -1,4 +1,7 @@
 using System.Globalization;
+using System.Security.Claims;
+using Microsoft.AspNetCore.Authentication;
+using Microsoft.AspNetCore.Authentication.Cookies;
 using System.Threading.RateLimiting;
 using Microsoft.AspNetCore.RateLimiting;
 using ITPE3200.Infrastructure.Data;
@@ -10,6 +13,7 @@ using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using ITPE3200.Web.Features.Authentication.Setup;
 using Serilog;
+using ITPE3200.Web.Features.Authentication;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -72,6 +76,34 @@ builder.Services.ConfigureApplicationCookie(options =>
     options.SlidingExpiration = false;
 });
 
+// Bind the short-lived password-verified ticket to the account's current stamp.
+builder.Services.Configure<CookieAuthenticationOptions>(IdentityConstants.TwoFactorUserIdScheme, options =>
+{
+    options.Cookie.SecurePolicy = CookieSecurePolicy.Always;
+    options.Cookie.HttpOnly = true;
+    options.ExpireTimeSpan = TimeSpan.FromMinutes(5);
+    options.SlidingExpiration = false;
+    options.Events.OnSigningIn = async context =>
+    {
+        var signIn = context.HttpContext.RequestServices.GetRequiredService<SignInManager<IdentityUser>>();
+        var user = await signIn.GetTwoFactorAuthenticationUserAsync();
+        if (user is not null)
+            ((ClaimsIdentity)context.Principal!.Identity!).AddClaim(new Claim(
+                signIn.Options.ClaimsIdentity.SecurityStampClaimType, user.SecurityStamp!));
+    };
+    options.Events.OnValidatePrincipal = async context =>
+    {
+        var signIn = context.HttpContext.RequestServices.GetRequiredService<SignInManager<IdentityUser>>();
+        var user = await signIn.ValidateTwoFactorSecurityStampAsync(context.Principal);
+        if (user is null || await signIn.UserManager.IsLockedOutAsync(user) ||
+            !await signIn.UserManager.GetTwoFactorEnabledAsync(user))
+        {
+            context.RejectPrincipal();
+            await context.HttpContext.SignOutAsync(IdentityConstants.TwoFactorUserIdScheme);
+        }
+    };
+});
+
 builder.Services.AddAuthorization(options =>
 {
     options.AddPolicy("AdminOnly", policy => policy
@@ -130,6 +162,29 @@ var loggerConfiguration = new LoggerConfiguration()
 builder.Logging.AddSerilog(loggerConfiguration.CreateLogger());
 
 var app = builder.Build();
+
+// An operator with access to this installation can recover an admin password.
+// Run before migrations/seeding and return without starting an HTTP server.
+if (args.Contains("--issue-admin-reset", StringComparer.Ordinal))
+{
+    if (args.Length != 2 || args[0] != "--issue-admin-reset" || string.IsNullOrWhiteSpace(args[1]))
+    {
+        Console.Error.WriteLine("Usage: --issue-admin-reset admin@example.test");
+        Environment.ExitCode = 1;
+        return;
+    }
+    using var scope = app.Services.CreateScope();
+    var users = scope.ServiceProvider.GetRequiredService<UserManager<IdentityUser>>();
+    var link = await AdminRecovery.IssueAsync(users, args[1], publicOrigin.AbsoluteUri);
+    if (link is null)
+    {
+        Console.Error.WriteLine("Unable to issue an admin reset link for that account.");
+        Environment.ExitCode = 1;
+    }
+    else
+        Console.WriteLine(link);
+    return;
+}
 
 if (app.Environment.IsDevelopment())
 {

@@ -50,17 +50,30 @@ public sealed class StudyRoomsController(
         if (userId is null)
             return Challenge();
 
-        // Slots 1..5 start at 08:00, 10:00, 12:00, 14:00 and 16:00.
         // This single-time-zone MVP stores the app server's local wall-clock times.
-        var start = input.Date!.Value.ToDateTime(new TimeOnly(6 + 2 * input.TimeSlot, 0));
-        var end = start.AddHours(2);
-        var booking = new Booking
+        var (start, end) = BookingRules.GetSlot(input.Date!.Value, input.TimeSlot);
+        try
         {
-            UserId = userId,
-            RoomId = input.RoomId,
-            StartTime = start,
-            EndTime = end,
-            StudySession = new StudySession
+            // SQLite takes the write lock here, BEFORE checking for conflicts.
+            await using var transaction = await db.Database.BeginTransactionAsync(
+                IsolationLevel.Serializable, cancellationToken);
+
+            var booking = id.HasValue
+                ? await OwnedBookings().SingleOrDefaultAsync(booking => booking.BookingId == id.Value, cancellationToken)
+                : null;
+            if (id.HasValue && booking is null)
+                return NotFound();
+
+            if (start <= DateTime.Now)
+                return await BookingFailureAsync(input, "The booking must start in the future.", cancellationToken);
+            if (!await db.Rooms.AnyAsync(room => room.RoomId == input.RoomId && room.IsAvailable, cancellationToken))
+                return await BookingFailureAsync(input, "Choose an enabled room that exists.", cancellationToken);
+            if (await db.Bookings.AnyAsync(
+                    BookingRules.ConflictsWith(input.RoomId, start, end, id), cancellationToken))
+                return await BookingFailureAsync(input,
+                    "This room is already booked for that time. Choose another room or time.", cancellationToken);
+
+            booking ??= new Booking
             {
                 CreatedByUserId = userId,
                 RoomId = input.RoomId,
