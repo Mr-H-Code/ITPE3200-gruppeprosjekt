@@ -1,0 +1,14 @@
+@model ITPE3200.Web.Features.Authentication.ChangePasswordInput
+@{ ViewData["Title"] = "Change password"; }
+<h1>Change password</h1>
+<form asp-controller="Password" asp-action="Change" method="post">
+    <div asp-validation-summary="All" class="text-danger"></div>
+    <label asp-for="CurrentPassword">Current password</label>
+    <input asp-for="CurrentPassword" class="form-control" autocomplete="current-password" />
+    <label asp-for="Password">New password</label>
+    <input asp-for="Password" class="form-control" autocomplete="new-password" />
+    <p>Choose 15–128 characters; spaces are allowed.</p>
+    <label asp-for="ConfirmPassword">Confirm new password</label>
+    <input asp-for="ConfirmPassword" class="form-control" autocomplete="new-password" />
+    <button type="submit" class="btn btn-primary mt-3">Change password and sign out</button>
+</form>

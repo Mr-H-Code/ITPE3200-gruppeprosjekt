@@ -1,9 +1,13 @@
 @model ITPE3200.Web.Features.Administration.StudentSetupLink
 @{
-    ViewData["Title"] = "Setup link ready";
+    ViewData["Title"] = Model.IsPasswordReset ? "Reset link ready" : "Setup link ready";
 }
 
-<h1>Setup link ready</h1>
+<h1>@ViewData["Title"]</h1>
+@if (Model.IsPasswordReset)
+{
+    <p>Check the student's identity before sharing this link. Issuing it revokes earlier links and existing sessions.</p>
+}
 <p>Share this link privately with @Model.Email outside the app.
     It expires after one hour and can be used once.</p>
 <p>The student chooses their own password.</p>

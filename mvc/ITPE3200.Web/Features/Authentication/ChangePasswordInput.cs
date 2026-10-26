@@ -1,14 +1,11 @@
 using System.ComponentModel.DataAnnotations;
 
-namespace ITPE3200.Web.Features.Authentication.Activation;
+namespace ITPE3200.Web.Features.Authentication;
 
-public sealed class ActivationInput
+public sealed class ChangePasswordInput
 {
-    [Required]
-    public string UserId { get; set; } = "";
-
-    [Required]
-    public string Token { get; set; } = "";
+    [Required, StringLength(128), DataType(DataType.Password)]
+    public string CurrentPassword { get; set; } = "";
 
     [Required, StringLength(128), DataType(DataType.Password)]
     public string Password { get; set; } = "";

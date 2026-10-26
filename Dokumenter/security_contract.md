@@ -55,12 +55,36 @@ Sessions:
 - Role changes affect authorization on the next authenticated request.
 - Normal sign-out clears the current browser's authentication cookie.
 
-MVP scope:
-- This is a controlled assessment MVP using password sign-in.
-- Two-factor authentication (2FA) and forgotten-password recovery are deferred until after the MVP.
-- Activation is first-time password setup only; it cannot recover an account that already has a password.
-- There is no supported in-app recovery process for a forgotten student or administrator password.
-- Session-invalidation tests exercise Identity's reset machinery directly; no password-recovery page is implemented.
+MVC account recovery:
+- Invitations remain manually shared. No email sender or email-confirmation flow is configured.
+- Email remains an unverified account identifier; neither activation nor recovery confirms ownership.
+- An admin checks a student's identity outside the app, then issues a private reset link for an activated, unsuspended student.
+- Reset links expire after one hour. Issuance rotates the security stamp, revoking previous links and existing sessions on their next request. The old password remains usable until changed.
+- Redemption is single-use, does not sign the user in, assign roles, clear suspension, or disable 2FA.
+- Activation remains first-password setup only. Recovery requires an account that already has a password.
+- Signed-in users can change their password by supplying their current password. Success signs out the current browser and revokes other sessions.
+- The normal admin interface cannot reset or suspend administrator accounts.
+- An operator can issue an admin password-reset link with `--issue-admin-reset <email>` using that installation's configuration, database, and Data Protection keys. This starts no HTTP server and never reopens initial setup.
+- The host command preserves 2FA. Loss of both the authenticator and every recovery code requires separate operator intervention; password recovery alone cannot bypass 2FA.
+
+Authenticator 2FA:
+- Optional for students and administrators; mandatory admin enrollment is not implemented.
+- Enrollment requires the current password and a valid code before enabling 2FA.
+- A locally generated QR code and a manual secret/otpauth link configure the same six-digit, 30-second TOTP authenticator. Identity applies its normal clock-skew tolerance.
+- The QR code, secret, and setup link are displayed only after current-password verification and are never sent to a remote QR service.
+- Ten recovery codes are shown once when generated. Replacement invalidates earlier codes; each recovery code can be redeemed once after password verification.
+- Disabling/resetting the authenticator or replacing recovery codes requires the current password and authenticator/recovery proof. Disabling clears old recovery codes and replaces the authenticator key.
+- Password-only sign-in for a 2FA account issues a five-minute temporary ticket, not an application session.
+- Temporary tickets are Secure, HttpOnly, nonpersistent, and tied to the security stamp. Suspension, stamp changes, and account deletion reject pending sign-in on its next request, including the recovery-code path.
+- Persistent login and remembered-browser bypass are not offered.
+- Refreshing this browser after enrollment/security changes preserves its original application-ticket deadline.
+
+Student suspension:
+- Admins can list students and suspend/reactivate them through antiforgery-protected POST actions.
+- `LockoutEnd = DateTimeOffset.MaxValue` with lockout enabled denotes suspension. Other future lockout dates remain temporary failed-login lockouts.
+- Suspension and security-stamp rotation are committed together. Reactivation never restores old sessions.
+- Suspended accounts cannot receive/redeem activation or password-reset links or complete sign-in.
+- These features use existing Identity columns; no account-schema migration is required.
 
 Passwords:
 - Newly chosen passwords require at least 15 characters, using Identity's built-in length check.
@@ -71,7 +95,7 @@ Passwords:
 - This pass does not implement a common/compromised-password blocklist or claim full NIST conformance.
 
 Authentication request limits:
-- Login, initial setup, and student activation share a budget of 30 requests per connection IP per one-minute fixed window.
+- Login, initial setup, activation, password reset/change, and account security/2FA routes share a budget of 30 requests per connection IP per one-minute fixed window.
 - Both GET and POST requests count; budgets are shared across browsers and these routes within the same app process.
 - Requests above the budget receive HTTP 429, a generic response, and a Retry-After header.
 - Rejected requests do not create sessions or accounts, set passwords, or consume setup links.
@@ -93,6 +117,8 @@ Response protection:
 Reviewed anonymous MVC actions:
 - Home.Index, Home.Privacy, and Home.Error.
 - Account.Login (GET and POST).
+- Account.TwoFactor (GET and POST), requiring a valid password-verified temporary ticket to complete sign-in.
+- Password.Reset (GET and POST), requiring an eligible account and valid token.
 - Setup.Index (GET and POST), subject to installation state and the configured operator key outside Development.
 - Activation.Index (GET and POST), subject to a valid, unused setup token.
 - Public static assets are an explicit separate exception.
@@ -100,7 +126,7 @@ Reviewed anonymous MVC actions:
 - Account creation and link issuance require AdminOnly; normal account forms cannot grant Admin.
 
 BDD scope:
-- SEC-31 already verifies session invalidation by exercising Identity's password-reset machinery in a test fixture. It does not promise an implemented recovery page.
-- SEC-04 and SEC-05 require the actual booking feature before they can be verified.
-- Booking ownership, session participation, and room-management authorization remain Stage 3.4 work on the feature endpoints.
+- SEC-31 verifies Identity's underlying reset behavior; ManualPasswordTests also exercise the actual MVC recovery flow.
+- Booking ownership is implemented and covered by BookingMvpTests and BookingUpdateTests.
+- Session participation/chat and room-management authorization must be implemented with their future feature endpoints.
 

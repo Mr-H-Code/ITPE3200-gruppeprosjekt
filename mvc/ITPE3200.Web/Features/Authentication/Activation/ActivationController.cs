@@ -18,11 +18,11 @@ public sealed class ActivationController(UserManager<IdentityUser> users) : Cont
         if (await FindPendingUserAsync(userId, token) is null)
             return InvalidLink();
 
-        return View(new ActivationInput { UserId = userId!, Token = token! });
+        return View(new PasswordLinkInput { UserId = userId!, Token = token! });
     }
 
     [HttpPost]
-    public async Task<IActionResult> Index(ActivationInput input)
+    public async Task<IActionResult> Index(PasswordLinkInput input)
     {
         var user = await FindPendingUserAsync(input.UserId, input.Token);
         if (user is null)
@@ -62,7 +62,7 @@ public sealed class ActivationController(UserManager<IdentityUser> users) : Cont
             return null;
 
         var user = await users.FindByIdAsync(userId);
-        if (user is null || await users.HasPasswordAsync(user))
+        if (user is null || AccountAccess.IsSuspended(user) || await users.HasPasswordAsync(user))
             return null;
 
         return await users.VerifyUserTokenAsync(user,
