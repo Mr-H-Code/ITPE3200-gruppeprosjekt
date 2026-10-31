@@ -1,0 +1,13 @@
+using ITPE3200.Core.Rooms;
+
+namespace ITPE3200.Infrastructure.Data;
+
+public interface IRoomRepository
+{
+    Task<IEnumerable<Room>?> GetAll();
+    Task<IEnumerable<Room>?> GetAvailable();
+    Task<Room?> GetRoomById(int id);
+    Task<bool> Create(Room room);
+    Task<bool> Update(Room room);
+    Task<bool> Delete(int id);
+}
