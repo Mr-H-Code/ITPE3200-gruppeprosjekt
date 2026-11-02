@@ -4,6 +4,12 @@
     <Project Path="mvc/ITPE3200.Infrastructure/ITPE3200.Infrastructure.csproj" />
     <Project Path="mvc/ITPE3200.Web/ITPE3200.Web.csproj" />
   </Folder>
+  <Folder Name="/spa/" />
+  <Folder Name="/spa/backend/">
+    <Project Path="spa/backend/ITPE3200.Api/ITPE3200.Api.csproj" />
+    <Project Path="spa/backend/ITPE3200.Core/ITPE3200.Core.csproj" />
+    <Project Path="spa/backend/ITPE3200.Infrastructure/ITPE3200.Infrastructure.csproj" />
+  </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/ITPE3200.AcceptanceTests/ITPE3200.AcceptanceTests.csproj" />
     <Project Path="tests/ITPE3200.IntegrationTests/ITPE3200.IntegrationTests.csproj" />
