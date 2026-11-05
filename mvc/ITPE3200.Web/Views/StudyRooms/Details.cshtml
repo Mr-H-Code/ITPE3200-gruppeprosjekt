@@ -1,18 +1,17 @@
 @model ITPE3200.Core.Bookings.Booking
 @{
-    ViewData["Title"] = "Booking Details";
+    ViewData["Title"] = "Booking details";
 }
-<link rel="stylesheet" href="~/css/studyrooms.css" asp-append-version="true" />
-<div class="details-page">
-    <div class="details-card">
-        <div class="details-header">
-            <h1>Booking details</h1>
-            <a asp-action="MyBookings" class="back-button">My bookings</a>
-        </div>
-        <partial name="_BookingSummary" model="Model" />
-        <div class="booking-buttons">
-            <a asp-action="Chat" asp-route-id="@Model.StudySessionId" class="back-button">Open chat</a>
-            <a asp-action="Delete" asp-route-id="@Model.BookingId" class="back-button">Cancel booking</a>
-        </div>
+
+<h1>@Model.StudySession.Title</h1>
+<p class="lead">@Model.StudySession.Subject · @Model.Room.Name</p>
+
+<div class="card" style="max-width: 620px">
+    <partial name="_BookingSummary" model="Model" />
+
+    <div class="actions">
+        <a asp-action="MyBookings" class="btn btn-soft">Back</a>
+        <a asp-action="Chat" asp-route-id="@Model.StudySessionId" class="btn btn-line">Open chat</a>
+        <a asp-action="Delete" asp-route-id="@Model.BookingId" class="btn btn-red">Cancel booking</a>
     </div>
 </div>

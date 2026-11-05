@@ -3,49 +3,64 @@
 @using Microsoft.AspNetCore.Mvc.Rendering
 @{
     var editing = Model.BookingId.HasValue;
-    ViewData["Title"] = editing ? "Edit Booking" : "Book Study Room";
+    ViewData["Title"] = editing ? "Edit booking" : "Book a room";
 }
-<link rel="stylesheet" href="~/css/studyrooms.css" asp-append-version="true" />
-<div class="booking-page">
-    <div class="booking-card">
-        <h1>@(editing ? "Edit booking" : "Book a study room")</h1>
-        <p>Times are shown in @TimeZoneInfo.Local.Id.</p>
-        <form asp-controller="StudyRooms" asp-action="@(editing ? "Edit" : "Booking")" asp-route-id="@Model.BookingId" method="post">
-            <div asp-validation-summary="All" class="text-danger" role="alert"></div>
-            <label asp-for="Subject"></label>
-            <input asp-for="Subject" maxlength="100" placeholder="Enter subject" />
-            <span asp-validation-for="Subject" class="text-danger"></span>
-            <label asp-for="Topic"></label>
-            <input asp-for="Topic" maxlength="100" placeholder="Enter topic" />
-            <span asp-validation-for="Topic" class="text-danger"></span>
-            <label class="participants-checkbox">
-                <input asp-for="AllowParticipants" />
-                @Html.DisplayNameFor(model => model.AllowParticipants)
-            </label>
-            <label asp-for="RoomId"></label>
-            <select asp-for="RoomId" asp-items="@(new SelectList(Model.Rooms, "RoomId", "Name"))">
-                <option value="">Choose room</option>
-            </select>
-            <span asp-validation-for="RoomId" class="text-danger"></span>
-            <label asp-for="Date"></label>
-            <input asp-for="Date" type="date" asp-format="{0:yyyy-MM-dd}" min="@DateTime.Today.ToString("yyyy-MM-dd")" />
-            <span asp-validation-for="Date" class="text-danger"></span>
-            <label asp-for="TimeSlot"></label>
-            <select asp-for="TimeSlot">
-                <option value="0">Choose time</option>
-                @for (var index = 0; index < BookingInput.TimeSlots.Count; index++)
-                {
-                    <option value="@(index + 1)">@BookingInput.TimeSlots[index]</option>
-                }
-            </select>
-            <span asp-validation-for="TimeSlot" class="text-danger"></span>
-            <div class="booking-buttons">
-                <a asp-controller="@(editing ? "StudyRooms" : "Dashboard")" asp-action="@(editing ? "MyBookings" : "Index")" class="back-button">Back</a>
-                <button type="submit">@(editing ? "Save changes" : "Book room")</button>
+
+<h1>@(editing ? "Edit booking" : "Book a room")</h1>
+<p class="lead">@(editing ? "Change the room, time or details." : "Set up your study session. Keep it open so others can join.")</p>
+
+<div class="card" style="max-width: 620px">
+    <form asp-controller="StudyRooms" asp-action="@(editing ? "Edit" : "Booking")" asp-route-id="@Model.BookingId" method="post">
+
+        <div asp-validation-summary="ModelOnly" class="validation-summary-errors" role="alert"></div>
+
+        <label asp-for="RoomId"></label>
+        <select asp-for="RoomId" asp-items="@(new SelectList(Model.Rooms, "RoomId", "Name"))">
+            <option value="">Choose a room...</option>
+        </select>
+        <span asp-validation-for="RoomId" class="field-validation-error"></span>
+
+        <div class="row">
+            <div>
+                <label asp-for="Date"></label>
+                <input asp-for="Date" type="date" asp-format="{0:yyyy-MM-dd}" min="@DateTime.Today.ToString("yyyy-MM-dd")" />
+                <span asp-validation-for="Date" class="field-validation-error"></span>
             </div>
-        </form>
-    </div>
+            <div>
+                <label asp-for="TimeSlot"></label>
+                <select asp-for="TimeSlot">
+                    <option value="0">Choose time...</option>
+                    @for (var index = 0; index < BookingInput.TimeSlots.Count; index++)
+                    {
+                        <option value="@(index + 1)">@BookingInput.TimeSlots[index]</option>
+                    }
+                </select>
+                <span asp-validation-for="TimeSlot" class="field-validation-error"></span>
+            </div>
+        </div>
+
+        <label asp-for="Subject"></label>
+        <input asp-for="Subject" maxlength="100" placeholder="e.g. CS201" />
+        <span asp-validation-for="Subject" class="field-validation-error"></span>
+
+        <label asp-for="Topic"></label>
+        <input asp-for="Topic" maxlength="100" placeholder="What are you working on?" />
+        <span asp-validation-for="Topic" class="field-validation-error"></span>
+
+        <label style="display:flex; align-items:center; gap:10px; margin-top:18px; font-size:15px; color:#2A2420">
+            <input asp-for="AllowParticipants" style="width:18px" />
+            @Html.DisplayNameFor(model => model.AllowParticipants)
+        </label>
+
+        <div class="note">Times are shown in @TimeZoneInfo.Local.Id. Each booking is one two-hour slot.</div>
+
+        <div class="actions">
+            <a asp-controller="@(editing ? "StudyRooms" : "Dashboard")" asp-action="@(editing ? "MyBookings" : "Index")" class="btn btn-soft">Cancel</a>
+            <button type="submit" class="btn btn-main">@(editing ? "Save changes" : "Save booking")</button>
+        </div>
+    </form>
 </div>
+
 @section Scripts {
     <partial name="_ValidationScriptsPartial" />
 }

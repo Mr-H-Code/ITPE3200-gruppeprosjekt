@@ -1,34 +1,51 @@
 @model ITPE3200.Web.Models.DashboardViewModel
 @{
-    ViewData["Title"] = "Study Rooms";
+    ViewData["Title"] = "Rooms";
+    var count = Model.Rooms.Count;
 }
-<link rel="stylesheet" href="~/css/studyrooms.css" asp-append-version="true" />
-<div class="mybookings-page">
-    <main class="rooms-content">
-        <div class="top-bar">
-            <div><h1>Study Room Booking</h1><p>Choose a room, then select a date and time.</p></div>
-            <div class="top-actions">
-                <a asp-controller="StudyRooms" asp-action="Booking" class="book-room-button">Book a room</a>
-                <a asp-controller="StudyRooms" asp-action="MyBookings" class="my-bookings-link">My bookings</a>
-            </div>
-        </div>
-        @if (!Model.Rooms.Any())
-        {
-            <div class="empty-rooms"><h3>No rooms enabled for booking</h3></div>
-        }
-        else
-        {
-            <div class="room-cards">
-                @foreach (var room in Model.Rooms)
-                {
-                    <div class="room-card">
-                        <div><h3>@room.Name</h3><p>Floor @room.Floor · @room.Capacity seats</p></div>
-                        <div class="room-card-actions">
-                            <a asp-controller="StudyRooms" asp-action="Booking" asp-route-roomId="@room.RoomId">Book</a>
-                        </div>
-                    </div>
-                }
-            </div>
-        }
-    </main>
+
+<div class="hero">
+    <div>
+        <h1>Where do you want<br />to study today?</h1>
+        <p class="lead">
+            @if (count == 0)
+            {
+                <text>No rooms are available right now.</text>
+            }
+            else
+            {
+                <text>@count @(count == 1 ? "room is" : "rooms are") available. Pick one, or join a group that's already going.</text>
+            }
+        </p>
+    </div>
+    <div>
+        <a asp-controller="StudyRooms" asp-action="Booking" class="btn btn-main">Book a room</a>
+        <a asp-controller="StudyRooms" asp-action="Sessions" class="btn btn-soft">Open groups</a>
+    </div>
 </div>
+
+@if (count == 0)
+{
+    <div class="card">No rooms enabled for booking.</div>
+}
+else
+{
+    <div class="rooms">
+        @foreach (var room in Model.Rooms)
+        {
+            <div class="room">
+                <div class="tile free">
+                    <b>@room.Name</b>
+                    <span>Free</span>
+                </div>
+
+                <div class="text">
+                    <div class="title">Floor @room.Floor</div>
+                    <div class="info">@room.Capacity seats</div>
+                </div>
+
+                <a asp-controller="StudyRooms" asp-action="Booking" asp-route-roomId="@room.RoomId" class="btn btn-main">Book</a>
+            </div>
+        }
+    </div>
+}

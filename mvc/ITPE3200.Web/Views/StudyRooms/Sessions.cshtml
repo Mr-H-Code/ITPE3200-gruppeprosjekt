@@ -1,59 +1,59 @@
 @model IReadOnlyList<ITPE3200.Core.Sessions.StudySession>
 @{
-    ViewData["Title"] = "Study Sessions";
+    ViewData["Title"] = "Groups";
     var userId = (string)ViewBag.UserId;
 }
 
-<link rel="stylesheet" href="/css/studyrooms.css?v=1" />
+<h1>Open study groups</h1>
+<p class="lead">Join a session that's already booked – or start your own.</p>
 
-<div class="sessions-page">
-
-    <div class="sessions-header">
-        <div>
-            <h1>Open study sessions</h1>
-            <p>Available study sessions will appear here.</p>
-        </div>
-
-        <a asp-controller="StudyRooms"
-           asp-action="Index"
-           class="back-button">
-            Back
-        </a>
-    </div>
-
-    @if (!Model.Any())
+@if (!Model.Any())
+{
+    <div class="card">No open study sessions yet. <a asp-action="Booking">Start one</a></div>
+}
+else
+{
+    @foreach (var session in Model)
     {
-        <div class="session-card"><p>No open study sessions yet.</p></div>
-    }
-    else
-    {
-        <div class="sessions-list">
-            @foreach (var session in Model)
+        var members = 1 + session.Participants.Count;
+        var isMember = session.CreatedByUserId == userId || session.Participants.Any(p => p.UserId == userId);
+        var isFull = members >= session.Room.Capacity;
+        var isToday = session.StartTime.Date == DateTime.Today;
+
+        <div class="room" style="margin-bottom:14px">
+            <div class="tile group">
+                <b>@session.StartTime.ToString("HH")</b>
+                <span>@(isToday ? "Today" : session.StartTime.ToString("ddd"))</span>
+            </div>
+
+            <div class="text">
+                <span class="tag">@session.Subject</span>
+                @if (isMember)
+                {
+                    <span class="tag open">You're in</span>
+                }
+                else if (isFull)
+                {
+                    <span class="tag full">Full</span>
+                }
+                <div class="title" style="margin-top:4px">@session.Title</div>
+                <div class="info">@session.Room.Name · @session.StartTime.ToString("HH:mm")–@session.EndTime.ToString("HH:mm") · @members of @session.Room.Capacity joined</div>
+            </div>
+
+            @if (isMember)
             {
-                <div class="session-card">
-                    <div>
-                        <h3>@session.Title</h3>
-                        <p>@session.Subject · @session.Room.Name</p>
-                        <p>@session.StartTime.ToString("yyyy-MM-dd HH:mm") - @session.EndTime.ToString("HH:mm")</p>
-                        <p>Participants: @(1 + session.Participants.Count) / @session.Room.Capacity</p>
-                    </div>
-                    @if (session.CreatedByUserId == userId || session.Participants.Any(p => p.UserId == userId))
-                    {
-                        <a asp-action="Chat" asp-route-id="@session.StudySessionId" class="back-button">Open chat</a>
-                    }
-                    else if (1 + session.Participants.Count >= session.Room.Capacity)
-                    {
-                        <span>Full</span>
-                    }
-                    else
-                    {
-                        <form asp-action="Join" asp-route-id="@session.StudySessionId" method="post">
-                            <button type="submit">Join and open chat</button>
-                        </form>
-                    }
-                </div>
+                <a asp-action="Chat" asp-route-id="@session.StudySessionId" class="btn btn-line">Open chat</a>
+            }
+            else if (isFull)
+            {
+                <span class="btn btn-soft" style="opacity:.6">Full</span>
+            }
+            else
+            {
+                <form asp-action="Join" asp-route-id="@session.StudySessionId" method="post">
+                    <button type="submit" class="btn btn-line">Join</button>
+                </form>
             }
         </div>
     }
-
-</div>
+}
