@@ -7,3 +7,11 @@ Accept: application/json
 ### OpenAPI document
 GET {{baseUrl}}/openapi/v1.json
 Accept: application/json
+
+### Get one room (200 OK with a RoomDto)
+GET {{baseUrl}}/api/rooms/1
+Accept: application/json
+
+### Get a room that does not exist (404 with Problem Details)
+GET {{baseUrl}}/api/rooms/2147483647
+Accept: application/json

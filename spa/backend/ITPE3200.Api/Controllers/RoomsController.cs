@@ -1,4 +1,5 @@
 using ITPE3200.Api.DTOs;
+using ITPE3200.Core.Rooms;
 using ITPE3200.Infrastructure.Data;
 using Microsoft.AspNetCore.Mvc;
 
@@ -32,15 +33,36 @@ public class RoomsController : ControllerBase
                 title: "Could not load rooms.");
         }
 
-        var roomDtos = rooms.Select(room => new RoomDto
-        {
-            RoomId = room.RoomId,
-            Name = room.Name,
-            Floor = room.Floor,
-            Capacity = room.Capacity,
-            IsAvailable = room.IsAvailable
-        });
+        var roomDtos = rooms.Select(ToDto);
 
         return Ok(roomDtos);
     }
+
+    [HttpGet("{id:int}")]
+    [EndpointSummary("Gets a study room by ID")]
+    [ProducesResponseType<RoomDto>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status500InternalServerError)]
+    public async Task<ActionResult<RoomDto>> GetRoom(int id, CancellationToken cancellationToken)
+    {
+        var room = await _roomRepository.GetRoomById(id, cancellationToken);
+        if (room == null)
+        {
+            _logger.LogInformation("[RoomsController] Room {RoomId} was not found.", id);
+            return Problem(
+                statusCode: StatusCodes.Status404NotFound,
+                title: "Room not found.");
+        }
+
+        return Ok(ToDto(room));
+    }
+
+    private static RoomDto ToDto(Room room) => new RoomDto
+    {
+        RoomId = room.RoomId,
+        Name = room.Name,
+        Floor = room.Floor,
+        Capacity = room.Capacity,
+        IsAvailable = room.IsAvailable
+    };
 }

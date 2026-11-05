@@ -6,7 +6,7 @@ public interface IRoomRepository
 {
     Task<IEnumerable<Room>?> GetAll(CancellationToken cancellationToken = default);
     Task<IEnumerable<Room>?> GetAvailable();
-    Task<Room?> GetRoomById(int id);
+    Task<Room?> GetRoomById(int id, CancellationToken cancellationToken = default);
     Task<bool> Create(Room room);
     Task<bool> Update(Room room);
     Task<bool> Delete(int id);

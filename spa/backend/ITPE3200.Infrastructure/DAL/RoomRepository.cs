@@ -44,17 +44,9 @@ public class RoomRepository : IRoomRepository
         }
     }
 
-    public async Task<Room?> GetRoomById(int id)
+    public async Task<Room?> GetRoomById(int id, CancellationToken cancellationToken = default)
     {
-        try
-        {
-            return await _db.Rooms.FindAsync(id);
-        }
-        catch (Exception e)
-        {
-            _logger.LogError("[RoomRepository] room FindAsync(id) failed when GetRoomById for RoomId {RoomId:0000}, error message: {e}", id, e.Message);
-            return null;
-        }
+        return await _db.Rooms.FindAsync(new object[] { id }, cancellationToken);
     }
 
     public async Task<bool> Create(Room room)

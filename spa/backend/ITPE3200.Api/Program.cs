@@ -26,6 +26,7 @@ builder.Services.AddCors(options => options.AddPolicy("Frontend", policy =>
         .AllowAnyMethod()));
 builder.Services.AddControllers();
 builder.Services.AddOpenApi();
+builder.Services.AddProblemDetails();
 
 builder.Services.AddScoped<IBookingRepository, BookingRepository>();
 builder.Services.AddScoped<IRoomRepository, RoomRepository>();
@@ -48,6 +49,7 @@ if (app.Environment.IsDevelopment())
     await RoomSeeder.SeedAsync(db);
 }
 
+app.UseExceptionHandler();
 app.MapOpenApi();
 app.UseCors("Frontend");
 app.UseAuthentication();
