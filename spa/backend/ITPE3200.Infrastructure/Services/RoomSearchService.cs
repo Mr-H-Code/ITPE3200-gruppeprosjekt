@@ -5,7 +5,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace ITPE3200.Infrastructure.Services;
 
-public sealed class RoomSearchService(ApplicationDbContext db)
+public sealed class RoomSearchService(ApplicationDbContext db) : IRoomSearchService
 {
     public async Task<IReadOnlyList<RoomSummary>> Search(RoomSearch search, int page, int pageSize, CancellationToken ct)
     {

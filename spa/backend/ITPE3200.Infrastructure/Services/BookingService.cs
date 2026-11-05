@@ -7,7 +7,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace ITPE3200.Infrastructure.Services;
 
-public sealed class BookingService(ApplicationDbContext db, BookingClock clock)
+public sealed class BookingService(ApplicationDbContext db, BookingClock clock) : IBookingService
 {
     private IQueryable<Booking> Related() => db.Bookings.Include(b => b.Room).Include(b => b.StudySession);
 

@@ -6,11 +6,59 @@ using Microsoft.EntityFrameworkCore;
 
 namespace ITPE3200.Infrastructure.Services;
 
-public sealed class SessionService(ApplicationDbContext db, BookingClock clock)
+public sealed class SessionService(ApplicationDbContext db, BookingClock clock) : ISessionService
 {
     private IQueryable<StudySession> Related() => db.StudySessions.Include(s => s.Room).Include(s => s.Participants);
     private static bool Member(StudySession session, string userId) =>
         session.CreatedByUserId == userId || session.Participants.Any(p => p.UserId == userId);
+
+    public async Task<IReadOnlyList<SessionSummary>> Search(
+        string userId, SessionSearch filters, int page, int pageSize, CancellationToken ct)
+    {
+        var skip = StudyRoomPolicy.Skip(page, pageSize);
+        if (filters.Subject?.Length > 100 || filters.RoomId is <= 0 ||
+            filters.Floor is < 0 or > 100 || filters.MinFreeSeats is < 0 or > 1000 ||
+            filters.From > filters.To)
+            throw StudyRoomPolicy.Invalid("invalid_filter", "Check the subject, room, floor, date range and free seats.");
+
+        var now = clock.Now;
+        var query = Related().AsNoTracking().Where(s => s.EndTime > now &&
+            (s.AllowParticipants > 0 || s.CreatedByUserId == userId || s.Participants.Any(p => p.UserId == userId)));
+        if (!string.IsNullOrWhiteSpace(filters.Subject))
+        {
+            var subject = filters.Subject.Trim();
+            query = query.Where(s => s.Subject.Contains(subject));
+        }
+        if (filters.RoomId.HasValue) query = query.Where(s => s.RoomId == filters.RoomId.Value);
+        if (filters.Floor.HasValue) query = query.Where(s => s.Room.Floor == filters.Floor.Value);
+        if (filters.From.HasValue)
+        {
+            var from = filters.From.Value.ToDateTime(TimeOnly.MinValue);
+            query = query.Where(s => s.StartTime >= from);
+        }
+        if (filters.To.HasValue)
+        {
+            var to = filters.To.Value.ToDateTime(TimeOnly.MaxValue);
+            query = query.Where(s => s.StartTime <= to);
+        }
+        if (filters.MinFreeSeats.HasValue)
+        {
+            var seats = filters.MinFreeSeats.Value;
+            query = query.Where(s => s.Room.IsAvailable && s.AllowParticipants > 0 &&
+                s.Room.Capacity - 1 - s.Participants.Count >= seats);
+        }
+        var sessions = await query.OrderBy(s => s.StartTime).ThenBy(s => s.StudySessionId)
+            .Skip(skip).Take(pageSize).ToListAsync(ct);
+        return sessions.Select(s => Summary(s, userId)).ToArray();
+    }
+
+    public async Task<SessionSummary> Get(string userId, int id, CancellationToken ct)
+    {
+        var session = await Related().AsNoTracking().SingleOrDefaultAsync(s => s.StudySessionId == id &&
+            (s.AllowParticipants > 0 || s.CreatedByUserId == userId || s.Participants.Any(p => p.UserId == userId)), ct)
+            ?? throw StudyRoomPolicy.Missing();
+        return Summary(session, userId);
+    }
 
     public async Task<IReadOnlyList<SessionSummary>> Browse(string userId, int page, int pageSize, CancellationToken ct)
     {
@@ -89,6 +137,79 @@ public sealed class SessionService(ApplicationDbContext db, BookingClock clock)
             (s.CreatedByUserId == userId || s.Participants.Any(p => p.UserId == userId)), ct))
             throw StudyRoomPolicy.Missing();
     }
+
+    public async Task<IReadOnlyList<SessionMessageSummary>> ListMessages(
+        string userId, int id, int afterId, int take, CancellationToken ct)
+    {
+        if (afterId < 0 || take is < 1 or > 100)
+            throw StudyRoomPolicy.Invalid("invalid_cursor", "afterId must be nonnegative and take must be 1-100.");
+        await RequireMembership(userId, id, ct);
+        var messages = await db.SessionMessages.AsNoTracking()
+            .Where(m => m.StudySessionId == id && m.SessionMessageId > afterId)
+            .OrderBy(m => m.SessionMessageId).Take(take).ToListAsync(ct);
+        var authorIds = messages.Select(m => m.UserId).Distinct().ToArray();
+        var authors = await db.Users.AsNoTracking().Where(u => authorIds.Contains(u.Id))
+            .ToDictionaryAsync(u => u.Id, u => u.Email ?? "Unknown user", ct);
+        return messages.Select(m => MessageSummary(m, userId,
+            authors.GetValueOrDefault(m.UserId, "Unknown user"))).ToArray();
+    }
+
+    public async Task<SessionMessageSummary> GetMessage(string userId, int id, int messageId, CancellationToken ct)
+    {
+        await RequireMembership(userId, id, ct);
+        var message = await db.SessionMessages.AsNoTracking()
+            .SingleOrDefaultAsync(m => m.StudySessionId == id && m.SessionMessageId == messageId, ct)
+            ?? throw StudyRoomPolicy.Missing();
+        return await MessageSummary(message, userId, ct);
+    }
+
+    public async Task<SessionMessageSummary> CreateMessage(
+        string userId, int id, string content, CancellationToken ct)
+    {
+        var message = await Send(userId, id, content, ct);
+        return new SessionMessageSummary(message.Id, message.Content,
+            new DateTimeOffset(message.CreatedAtUtc, TimeSpan.Zero), message.SenderName, true);
+    }
+
+    public async Task<SessionMessageSummary> UpdateMessage(
+        string userId, int id, int messageId, string content, CancellationToken ct)
+    {
+        content = StudyRoomPolicy.Text(content, 1000, "content");
+        await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, ct);
+        await RequireMembership(userId, id, ct);
+        var message = await OwnedMessage(userId, id, messageId, ct);
+        message.Content = content;
+        await db.SaveChangesAsync(ct);
+        var result = await MessageSummary(message, userId, ct);
+        await transaction.CommitAsync(ct);
+        return result;
+    }
+
+    public async Task DeleteMessage(string userId, int id, int messageId, CancellationToken ct)
+    {
+        await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, ct);
+        await RequireMembership(userId, id, ct);
+        db.SessionMessages.Remove(await OwnedMessage(userId, id, messageId, ct));
+        await db.SaveChangesAsync(ct);
+        await transaction.CommitAsync(ct);
+    }
+
+    private async Task<SessionMessage> OwnedMessage(string userId, int id, int messageId, CancellationToken ct) =>
+        await db.SessionMessages.SingleOrDefaultAsync(m =>
+            m.SessionMessageId == messageId && m.StudySessionId == id && m.UserId == userId, ct)
+        ?? throw StudyRoomPolicy.Missing();
+
+    private async Task<SessionMessageSummary> MessageSummary(SessionMessage message, string userId, CancellationToken ct)
+    {
+        var author = await db.Users.Where(u => u.Id == message.UserId).Select(u => u.Email)
+            .SingleOrDefaultAsync(ct) ?? "Unknown user";
+        return MessageSummary(message, userId, author);
+    }
+
+    private static SessionMessageSummary MessageSummary(SessionMessage message, string userId, string author) =>
+        new(message.SessionMessageId, message.Content,
+            new DateTimeOffset(DateTime.SpecifyKind(message.CreatedAt, DateTimeKind.Utc)),
+            author, message.UserId == userId);
 
     private SessionSummary Summary(StudySession s, string userId) => new(s.StudySessionId, s.Title, s.Subject,
         new RoomSummary(s.RoomId, s.Room.Name, s.Room.Floor, s.Room.Capacity), DateOnly.FromDateTime(s.StartTime),
