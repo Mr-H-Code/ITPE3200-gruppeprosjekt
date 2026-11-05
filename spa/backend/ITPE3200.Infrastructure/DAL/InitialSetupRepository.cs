@@ -15,37 +15,38 @@ public class InitialSetupRepository : IInitialSetupRepository
         _logger = logger;
     }
 
-    public async Task<bool> IsAvailable()
+    public async Task<bool> IsAvailable(CancellationToken cancellationToken = default)
     {
         try
         {
-            return !await _db.InitialSetupCompletions.AnyAsync() && !await _db.Users.AnyAsync();
+            return !await _db.InitialSetupCompletions.AnyAsync(cancellationToken) &&
+                !await _db.Users.AnyAsync(cancellationToken);
         }
-        catch (Exception e)
+        catch (Exception e) when (!cancellationToken.IsCancellationRequested)
         {
             _logger.LogError("[InitialSetupRepository] IsAvailable() failed, error message: {e}", e.Message);
-            return false;
+            throw;
         }
     }
 
-    public async Task<bool> RunSetup(Func<Task<bool>> setupAction)
+    public async Task<bool> RunSetup(Func<Task<bool>> setupAction, CancellationToken cancellationToken = default)
     {
         try
         {
-            await using var transaction = await _db.Database.BeginTransactionAsync(IsolationLevel.Serializable);
+            await using var transaction = await _db.Database.BeginTransactionAsync(IsolationLevel.Serializable, cancellationToken);
             if (!await setupAction())
                 return false;
 
             _db.InitialSetupCompletions.Add(new InitialSetupCompletion());
-            await _db.SaveChangesAsync();
-            await transaction.CommitAsync();
+            await _db.SaveChangesAsync(cancellationToken);
+            await transaction.CommitAsync(cancellationToken);
             return true;
         }
-        catch (Exception e)
+        catch (Exception e) when (!cancellationToken.IsCancellationRequested)
         {
             _logger.LogError("[InitialSetupRepository] RunSetup() failed, error message: {e}", e.Message);
             _db.ChangeTracker.Clear();
-            return false;
+            throw;
         }
     }
 }

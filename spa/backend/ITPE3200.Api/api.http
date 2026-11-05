@@ -1,5 +1,22 @@
 @baseUrl = http://localhost:5080
 @token = replace-with-a-valid-jwt
+@setupKey = replace-locally-do-not-commit-real-key
+@adminPassword = replace-locally-do-not-commit-real-password
+
+### Setup availability (false until InitialSetup:Key is configured, or after completion)
+GET {{baseUrl}}/api/setup
+Accept: application/json
+
+### One-time admin setup (204; no automatic sign-in; subsequent attempts receive 404)
+POST {{baseUrl}}/api/setup
+Content-Type: application/json
+
+{
+  "email": "admin@example.test",
+  "password": "{{adminPassword}}",
+  "confirmPassword": "{{adminPassword}}",
+  "setupKey": "{{setupKey}}"
+}
 
 ### Current identity (401 until a valid JWT is provided; login comes in a later step)
 GET {{baseUrl}}/api/auth/me

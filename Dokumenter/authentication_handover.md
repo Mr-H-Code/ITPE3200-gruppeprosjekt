@@ -139,3 +139,30 @@ Room endpoints remain public during this implementation step.
 Login/token issuance, one-time admin setup and student activation are not yet
 implemented. There is no public registration endpoint; account creation will
 follow the admin-managed workflow from Subapp 1.
+
+### Subapp 2: first administrator
+
+Configure a private, randomly generated `InitialSetup:Key` in the API's User
+Secrets (or `InitialSetup__Key` environment variable). Unlike MVC, the API
+requires this key in Development too. Do not commit the key or passwords.
+
+```text
+dotnet user-secrets set "InitialSetup:Key" "<your-random-setup-key>" --project spa\backend\ITPE3200.Api
+```
+
+Restart the API. `GET /api/setup` returns `{"available":true}` only when the key
+is configured, no users exist, and setup has never completed. Send the JSON
+request shown in the API's `api.http` with your chosen email, matching passwords
+(15-128 characters), and setup key. Use a private HTTP client environment for
+real credentials, or revert local substitutions before committing.
+
+`POST /api/setup` returns 204 on success, without a token or cookie.
+The user, Admin role assignment and completion marker are saved in one
+transaction. Further setup attempts return 404, including after account
+deletion; concurrent requests cannot create a second initial administrator.
+An incorrect key or invalid input returns 400. Setup requests are limited to
+30 per connection IP per minute (429 beyond that).
+Remove the setup key from configuration after completion.
+
+JWT login and student invitations/activation are still pending. The created
+administrator cannot sign in through an API login endpoint yet.
