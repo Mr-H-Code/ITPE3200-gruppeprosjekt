@@ -221,3 +221,42 @@ Upcoming session owners count toward capacity when reducing room size.
 Rooms with bookings or study sessions cannot be deleted; disable them instead.
 Checks and writes share a SQLite transaction. Existing domain entities and
 MVC files have not changed. API requests are demonstrated in `api.http`.
+
+### Subapp 2: bookings, sessions and chat
+
+The `bookings.http` request file demonstrates the authenticated workflow.
+POST/PUT `/api/bookings` accepts roomId, date, timeSlot (1-5), subject, topic
+and allowParticipants. Slots start at 08:00, 10:00, 12:00, 14:00 and 16:00
+in the server's local timezone and last two hours, matching Subapp 1.
+The response includes the date, slot and timezone; message timestamps use UTC.
+Use a future date when testing.
+
+Only the booking owner can GET, PUT or DELETE an individual booking, including
+when another user is Admin. GET `/api/bookings` lists the current user's own
+bookings with page/pageSize. Create returns 201 and a Location header; update
+returns 200, cancellation returns 204. Room/time conflicts return 409 and
+past/invalid input returns 400. Booking writes update the associated StudySession
+in the same transaction. Cancellation cascades to its participants and messages.
+
+GET `/api/sessions` supports combined subject, roomId, floor, from/to (inclusive
+dates), minFreeSeats and pagination filters on upcoming sessions. Closed sessions
+are visible only to their owner/members. A free-seat filter requires the room
+and session to permit joining. There is no building filter because the existing
+Room model has no building field. No domain entities have been added or renamed.
+GET `/api/sessions/{id}` provides session details and membership flags.
+
+POST `/api/sessions/{id}/participants` joins; DELETE
+`/api/sessions/{id}/participants/me` leaves. Owners count toward capacity and
+cannot leave without cancelling their booking. Joining twice does not add a
+duplicate participant. Closed, expired, disabled-room or full sessions reject
+new participants with 409. Capacity/overlap checks and writes share SQLite
+transactions to serialize competing changes.
+
+Members, including the owner, can list/create messages at
+`/api/sessions/{id}/messages` and GET an individual message by appending its ID.
+POST returns 201 with Location. Only the author, while still a member, can
+PUT or DELETE a message (200/204). Admin status does not bypass membership
+or authorship. Missing/inaccessible resources return 404. Content is trimmed,
+required and limited to 1000 characters. Message lists use an ascending ID
+cursor: afterId (default 0), take (1-100, default 100). Responses include
+isMine for frontend edit/delete controls. No frontend or live polling exists yet.

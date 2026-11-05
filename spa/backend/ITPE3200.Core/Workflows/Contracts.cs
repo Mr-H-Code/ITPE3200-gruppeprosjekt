@@ -19,3 +19,7 @@ public sealed record SessionSummary(int Id, string Title, string Subject, RoomSu
     DateOnly Date, int TimeSlot, string TimeZone, int MemberCount, bool IsOwner,
     bool IsMember, bool IsFull, bool AllowParticipants);
 public sealed record ChatMessage(int Id, string Content, DateTime CreatedAtUtc, string SenderName);
+public sealed record SessionSearch(string? Subject, int? RoomId, int? Floor,
+    DateOnly? From, DateOnly? To, int? MinFreeSeats);
+public sealed record SessionMessageSummary(
+    int Id, string Content, DateTimeOffset CreatedAtUtc, string SenderName, bool IsMine);

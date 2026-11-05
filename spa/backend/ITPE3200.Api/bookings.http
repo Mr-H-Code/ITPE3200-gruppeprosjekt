@@ -1,0 +1,97 @@
+@baseUrl = http://localhost:5080
+@token = replace-with-owner-login-token
+@participantToken = replace-with-another-student-login-token
+@bookingId = replace-with-created-booking-id
+@sessionId = replace-with-sessionId-from-booking
+@messageId = replace-with-created-message-id
+@date = 2026-12-01
+
+### Own bookings
+GET {{baseUrl}}/api/bookings
+Authorization: Bearer {{token}}
+
+### Create booking and study session (201; duplicate slot gives 409)
+POST {{baseUrl}}/api/bookings
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "roomId": 1,
+  "date": "{{date}}",
+  "timeSlot": 1,
+  "subject": "ITPE3200",
+  "topic": "API study group",
+  "allowParticipants": true
+}
+
+### Owned booking details (other users receive 404)
+GET {{baseUrl}}/api/bookings/{{bookingId}}
+Authorization: Bearer {{token}}
+
+### Update booking and session together
+PUT {{baseUrl}}/api/bookings/{{bookingId}}
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "roomId": 1,
+  "date": "{{date}}",
+  "timeSlot": 2,
+  "subject": "ITPE3200",
+  "topic": "Updated study group",
+  "allowParticipants": true
+}
+
+### Combined session filters (upcoming sessions only)
+GET {{baseUrl}}/api/sessions?subject=ITPE3200&roomId=1&floor=1&from={{date}}&to={{date}}&minFreeSeats=1&page=1&pageSize=10
+Authorization: Bearer {{participantToken}}
+
+### Session details
+GET {{baseUrl}}/api/sessions/{{sessionId}}
+Authorization: Bearer {{participantToken}}
+
+### Join (200; owner counts toward room capacity; repeated join is idempotent)
+POST {{baseUrl}}/api/sessions/{{sessionId}}/participants
+Authorization: Bearer {{participantToken}}
+
+### Post as participant (201; nonmembers receive 404)
+POST {{baseUrl}}/api/sessions/{{sessionId}}/messages
+Authorization: Bearer {{participantToken}}
+Content-Type: application/json
+
+{
+  "content": "Ready for the study session!"
+}
+
+### List messages, oldest first; load more using the last ID as afterId
+GET {{baseUrl}}/api/sessions/{{sessionId}}/messages?afterId=0&take=100
+Authorization: Bearer {{token}}
+
+### Message details (members only)
+GET {{baseUrl}}/api/sessions/{{sessionId}}/messages/{{messageId}}
+Authorization: Bearer {{participantToken}}
+
+### Edit own message (another author receives 404)
+PUT {{baseUrl}}/api/sessions/{{sessionId}}/messages/{{messageId}}
+Authorization: Bearer {{participantToken}}
+Content-Type: application/json
+
+{
+  "content": "Updated message"
+}
+
+### Delete own message (204)
+DELETE {{baseUrl}}/api/sessions/{{sessionId}}/messages/{{messageId}}
+Authorization: Bearer {{participantToken}}
+
+### Leave (204; owner receives 409 and must cancel instead)
+DELETE {{baseUrl}}/api/sessions/{{sessionId}}/participants/me
+Authorization: Bearer {{participantToken}}
+
+### Cancel own booking, including session, participants and messages (204)
+DELETE {{baseUrl}}/api/bookings/{{bookingId}}
+Authorization: Bearer {{token}}
+
+### Invalid date range (400)
+GET {{baseUrl}}/api/sessions?from=2026-12-02&to=2026-12-01
+Authorization: Bearer {{token}}
