@@ -1,0 +1,9 @@
+@baseUrl = http://localhost:5080
+
+### List rooms (200 OK, or an empty array when no rooms exist)
+GET {{baseUrl}}/api/rooms
+Accept: application/json
+
+### OpenAPI document
+GET {{baseUrl}}/openapi/v1.json
+Accept: application/json

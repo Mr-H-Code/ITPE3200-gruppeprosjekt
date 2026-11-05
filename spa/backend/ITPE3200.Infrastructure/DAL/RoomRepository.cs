@@ -15,13 +15,13 @@ public class RoomRepository : IRoomRepository
         _logger = logger;
     }
 
-    public async Task<IEnumerable<Room>?> GetAll()
+    public async Task<IEnumerable<Room>?> GetAll(CancellationToken cancellationToken = default)
     {
         try
         {
-            return await _db.Rooms.AsNoTracking().OrderBy(r => r.Name).ToListAsync();
+            return await _db.Rooms.AsNoTracking().OrderBy(r => r.Name).ToListAsync(cancellationToken);
         }
-        catch (Exception e)
+        catch (Exception e) when (!cancellationToken.IsCancellationRequested)
         {
             _logger.LogError("[RoomRepository] rooms ToListAsync() failed when GetAll(), error message: {e}", e.Message);
             return null;

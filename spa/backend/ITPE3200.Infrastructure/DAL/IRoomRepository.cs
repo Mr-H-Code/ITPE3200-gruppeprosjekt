@@ -4,7 +4,7 @@ namespace ITPE3200.Infrastructure.Data;
 
 public interface IRoomRepository
 {
-    Task<IEnumerable<Room>?> GetAll();
+    Task<IEnumerable<Room>?> GetAll(CancellationToken cancellationToken = default);
     Task<IEnumerable<Room>?> GetAvailable();
     Task<Room?> GetRoomById(int id);
     Task<bool> Create(Room room);
