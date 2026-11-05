@@ -113,3 +113,29 @@ DOTNET_USE_POLLING_FILE_WATCHER=1 DOTNET_HOSTBUILDER__RELOADCONFIGONCHANGE=false
 ```
 
 The two environment settings avoid local Linux file-watcher exhaustion; they do not change the application security policy. Unit and acceptance test projects remain separate from these integration tests.
+
+## Subapp 2: JWT configuration (first step)
+
+The API now validates HS256 bearer tokens. Configure `Jwt:Issuer`, `Jwt:Audience`
+and `Jwt:Key` in .NET User Secrets for local Development, or environment variables
+on the deployed server. The signing key must contain at least 32 UTF-8 bytes;
+generate a random key and never commit it. The UserSecretsId in the API project
+is only a store identifier, not the secret itself.
+
+From the repository root, configure each development installation:
+
+```text
+dotnet user-secrets set "Jwt:Issuer" "ITPE3200.Subapp2" --project spa\backend\ITPE3200.Api
+dotnet user-secrets set "Jwt:Audience" "ITPE3200.Subapp2.Frontend" --project spa\backend\ITPE3200.Api
+dotnet user-secrets set "Jwt:Key" "<your-random-signing-key>" --project spa\backend\ITPE3200.Api
+```
+
+Keep the existing Development start command and separate database configuration.
+Missing or invalid JWT configuration prevents startup with an explicit error.
+`GET /api/auth/me` returns token identity claims with a valid bearer token;
+missing, expired or invalid tokens receive 401 without a login-page redirect.
+This endpoint does not yet check the current account state in the database.
+Room endpoints remain public during this implementation step.
+Login/token issuance, one-time admin setup and student activation are not yet
+implemented. There is no public registration endpoint; account creation will
+follow the admin-managed workflow from Subapp 1.
