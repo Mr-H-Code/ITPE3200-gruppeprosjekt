@@ -1,5 +1,9 @@
 @baseUrl = http://localhost:5080
-@token = replace-with-a-valid-jwt
+@studentId = 31cc5e62-751d-4b9e-ab1d-76dee3a12b16
+@activationToken = CfDJ8OEMDo6eAnpDiJkgr/jt6wcRQzGja1nAQfe3jhQZ4/Fl7XUDuSpQP6LlBOioG9B//zyae7OqXWq/wDuyekRsx89ugIaPjOCUHXwKjMTWNcGjl5xZvNJbPutMc1I1kfCdmLvlQhORvSHTXY11vvsO4Ta94K4YUmrCljN4D/K48rZMus2A8CNyEji94O5HbrJhGs6lRrsheBFpdtz2FDtDqEZgnrKyFrzgMdgqqD7Wrsff
+@studentPassword = raadi2704@oslomet.no
+@roomId = replace-with-created-test-room-id
+@token = eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiI0NjBjYzFkNi01ZWJjLTQ1ZDQtOWZmYi1mYzM3MDk3M2RiNTUiLCJlbWFpbCI6ImFkbWluQGV4YW1wbGUudGVzdCIsImp0aSI6IjJjYjBmNmNjLTMzMTUtNGM3Ni1iMDg2LTdjOGU3ZDFiOGE2YiIsInNlY3VyaXR5X3N0YW1wIjoiN0VCUEFEWElZSTVTSkJNUzNBVlc1MllCUDNPSUdZT1IiLCJyb2xlIjoiQWRtaW4iLCJuYmYiOjE3OTM5MDE1MDcsImV4cCI6MTc5MzkwNTEwNywiaXNzIjoiSVRQRTMyMDAuU3ViYXBwMiIsImF1ZCI6IklUUEUzMjAwLlN1YmFwcDIuRnJvbnRlbmQifQ.RKrVnt1YQZRRGOIAwcVhDd18Bd8KnJ1y4OZoPY_wR3k
 @setupKey = ht304344urjgm30343895rfjids
 @adminPassword = raadi2704@oslomet.no
 
@@ -38,6 +42,7 @@ Accept: application/json
 
 ### List rooms (200 OK, or an empty array when no rooms exist)
 GET {{baseUrl}}/api/rooms
+Authorization: Bearer {{token}}
 Accept: application/json
 
 ### OpenAPI document
@@ -46,28 +51,99 @@ Accept: application/json
 
 ### Get one room (200 OK with a RoomDto)
 GET {{baseUrl}}/api/rooms/1
+Authorization: Bearer {{token}}
 Accept: application/json
 
 ### Get a room that does not exist (404 with Problem Details)
 GET {{baseUrl}}/api/rooms/2147483647
+Authorization: Bearer {{token}}
 Accept: application/json
 
 ### Combine name, floor and minimum capacity filters
 GET {{baseUrl}}/api/rooms/search?name=B&floor=2&minCapacity=6
+Authorization: Bearer {{token}}
 Accept: application/json
 
 ### Available rooms for a two-hour slot (1 = 08:00, 2 = 10:00, up to 5 = 16:00)
 GET {{baseUrl}}/api/rooms/search?date=2026-12-01&timeSlot=1&minCapacity=4
+Authorization: Bearer {{token}}
 Accept: application/json
 
 ### Paginate search results
 GET {{baseUrl}}/api/rooms/search?page=2&pageSize=5
+Authorization: Bearer {{token}}
 Accept: application/json
 
 ### Invalid filter (400 validation response)
 GET {{baseUrl}}/api/rooms/search?minCapacity=0
+Authorization: Bearer {{token}}
 Accept: application/json
 
 ### Incomplete date/slot pair (400 with code incomplete_slot)
 GET {{baseUrl}}/api/rooms/search?date=2026-12-01
+Authorization: Bearer {{token}}
 Accept: application/json
+
+### Admin: list students (200; student token gives 403)
+GET {{baseUrl}}/api/admin/students
+Authorization: Bearer {{token}}
+
+### Admin: create pending student or replace an unused link (200)
+POST {{baseUrl}}/api/admin/students
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "email": "student@example.test"
+}
+
+### Activate: take userId and URL-decoded token from activationUrl (204, repeat gives 400)
+POST {{baseUrl}}/api/auth/activate
+Content-Type: application/json
+
+{
+  "userId": "{{studentId}}",
+  "token": "{{activationToken}}",
+  "password": "{{studentPassword}}",
+  "confirmPassword": "{{studentPassword}}"
+}
+
+### Student login (200 only after activation)
+POST {{baseUrl}}/api/auth/login
+Content-Type: application/json
+
+{
+  "email": "student@example.test",
+  "password": "{{studentPassword}}"
+}
+
+### Admin: create room (201, Location header points to new room)
+POST {{baseUrl}}/api/rooms
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "name": "Test room",
+  "floor": 2,
+  "capacity": 6,
+  "isAvailable": true
+}
+
+### Admin: update room (200; use ID from create response)
+PUT {{baseUrl}}/api/rooms/{{roomId}}
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "name": "Updated test room",
+  "floor": 2,
+  "capacity": 4,
+  "isAvailable": true
+}
+
+### Admin: delete unused room (204; room with bookings gives 409)
+DELETE {{baseUrl}}/api/rooms/{{roomId}}
+Authorization: Bearer {{token}}
+
+### Anonymous room access is now rejected (401)
+GET {{baseUrl}}/api/rooms

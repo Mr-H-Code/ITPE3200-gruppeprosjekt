@@ -10,4 +10,6 @@ public interface IRoomRepository
     Task<bool> Create(Room room);
     Task<bool> Update(Room room);
     Task<bool> Delete(int id);
+    Task<Room> SaveManaged(Room room, int? id, DateTime now, CancellationToken cancellationToken);
+    Task DeleteManaged(int id, CancellationToken cancellationToken);
 }

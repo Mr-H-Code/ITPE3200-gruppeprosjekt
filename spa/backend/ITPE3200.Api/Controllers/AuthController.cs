@@ -39,6 +39,20 @@ public class AuthController : ControllerBase
         return Ok(response);
     }
 
+    [AllowAnonymous]
+    [EnableRateLimiting("authentication")]
+    [HttpPost("activate")]
+    [EndpointSummary("Sets a student's first password using a single-use activation token")]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest)]
+    public async Task<IActionResult> Activate(
+        ActivateStudentDto input, [FromServices] IStudentAccountService accounts,
+        CancellationToken cancellationToken)
+    {
+        await accounts.Activate(input, cancellationToken);
+        return NoContent();
+    }
+
     [Authorize]
     [HttpGet("me")]
     [EndpointSummary("Returns identity claims from the current JWT")]

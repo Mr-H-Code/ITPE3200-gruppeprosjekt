@@ -135,8 +135,7 @@ Missing or invalid JWT configuration prevents startup with an explicit error.
 `GET /api/auth/me` returns token identity claims with a valid bearer token;
 missing, expired or invalid tokens receive 401 without a login-page redirect.
 Authenticated requests also check the current account and security stamp.
-Room endpoints remain public during this implementation step.
-Student activation is not yet implemented.
+Room endpoints require a valid JWT.
 There is no public registration endpoint; account creation will
 follow the admin-managed workflow from Subapp 1.
 
@@ -185,5 +184,40 @@ flow is not implemented yet.
 
 There is no server-side JWT logout endpoint yet. Removing a token from a client
 does not revoke a copied token; it remains valid until expiry or account/stamp
-invalidation. Room endpoints remain public at this step.
-Student invitations and activation are still pending.
+invalidation.
+
+### Subapp 2: students and room administration
+
+Configure the future React origin locally (HTTPS on deployed installations;
+HTTP is accepted only for loopback development):
+
+```text
+dotnet user-secrets set "Frontend:Origin" "http://localhost:5173" --project spa\backend\ITPE3200.Api
+dotnet user-secrets set "Cors:AllowedOrigins:0" "http://localhost:5173" --project spa\backend\ITPE3200.Api
+```
+
+An Admin token can call `GET /api/admin/students` and
+`POST /api/admin/students` with `{"email":"student@example.test"}`.
+The POST returns 200 with a private `activationUrl`, not an automatically sent
+email. A repeated POST for the same pending account replaces its link and
+invalidates the previous one. Activated, locked and Admin accounts cannot
+receive activation links. The request cannot assign roles; standard users
+have no Admin role, as in MVC.
+
+The link points to the future React `/activate` page, which is not built yet.
+For manual API testing, extract `userId` and URL-decode `token` from its query
+parameters, then POST them with matching `password`/`confirmPassword` to
+`/api/auth/activate`. Do not send the percent-encoded token literally.
+Activation returns 204, does not sign in or confirm email ownership, and is
+single-use. Links expire after one hour. Invalid, replaced and used links
+return 400. Activation and link issuance use the authentication rate limit.
+Students can sign in through the existing login endpoint after activation.
+
+All room endpoints now require a bearer token. Only Admin can POST, PUT or
+DELETE rooms; a signed-in student receives 403 for these operations.
+POST returns 201 with a Location header, PUT returns 200, DELETE returns 204.
+Missing rooms return 404, invalid fields 400, and conflicting changes 409.
+Upcoming session owners count toward capacity when reducing room size.
+Rooms with bookings or study sessions cannot be deleted; disable them instead.
+Checks and writes share a SQLite transaction. Existing domain entities and
+MVC files have not changed. API requests are demonstrated in `api.http`.
