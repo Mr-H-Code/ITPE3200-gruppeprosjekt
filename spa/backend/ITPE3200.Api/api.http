@@ -1,11 +1,11 @@
 @baseUrl = http://localhost:5080
-@studentId = 31cc5e62-751d-4b9e-ab1d-76dee3a12b16
-@activationToken = CfDJ8OEMDo6eAnpDiJkgr/jt6wcRQzGja1nAQfe3jhQZ4/Fl7XUDuSpQP6LlBOioG9B//zyae7OqXWq/wDuyekRsx89ugIaPjOCUHXwKjMTWNcGjl5xZvNJbPutMc1I1kfCdmLvlQhORvSHTXY11vvsO4Ta94K4YUmrCljN4D/K48rZMus2A8CNyEji94O5HbrJhGs6lRrsheBFpdtz2FDtDqEZgnrKyFrzgMdgqqD7Wrsff
-@studentPassword = raadi2704@oslomet.no
+@studentId = replace-with-userId-from-student-response
+@activationToken = replace-with-decoded-token-from-activation-url
+@studentPassword = replace-locally-do-not-commit-real-password
 @roomId = replace-with-created-test-room-id
-@token = eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiI0NjBjYzFkNi01ZWJjLTQ1ZDQtOWZmYi1mYzM3MDk3M2RiNTUiLCJlbWFpbCI6ImFkbWluQGV4YW1wbGUudGVzdCIsImp0aSI6IjJjYjBmNmNjLTMzMTUtNGM3Ni1iMDg2LTdjOGU3ZDFiOGE2YiIsInNlY3VyaXR5X3N0YW1wIjoiN0VCUEFEWElZSTVTSkJNUzNBVlc1MllCUDNPSUdZT1IiLCJyb2xlIjoiQWRtaW4iLCJuYmYiOjE3OTM5MDE1MDcsImV4cCI6MTc5MzkwNTEwNywiaXNzIjoiSVRQRTMyMDAuU3ViYXBwMiIsImF1ZCI6IklUUEUzMjAwLlN1YmFwcDIuRnJvbnRlbmQifQ.RKrVnt1YQZRRGOIAwcVhDd18Bd8KnJ1y4OZoPY_wR3k
-@setupKey = ht304344urjgm30343895rfjids
-@adminPassword = raadi2704@oslomet.no
+@token = replace-with-a-valid-jwt
+@setupKey = replace-locally-do-not-commit-real-key
+@adminPassword = replace-locally-do-not-commit-real-password
 
 ### Setup availability (false until InitialSetup:Key is configured, or after completion)
 GET {{baseUrl}}/api/setup
