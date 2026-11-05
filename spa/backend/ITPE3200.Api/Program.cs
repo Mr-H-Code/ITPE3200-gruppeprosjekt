@@ -1,5 +1,6 @@
 using ITPE3200.Infrastructure.Data;
 using ITPE3200.Infrastructure.Services;
+using ITPE3200.Api.Middleware;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
@@ -27,6 +28,7 @@ builder.Services.AddCors(options => options.AddPolicy("Frontend", policy =>
 builder.Services.AddControllers();
 builder.Services.AddOpenApi();
 builder.Services.AddProblemDetails();
+builder.Services.AddExceptionHandler<BusinessRuleExceptionHandler>();
 
 builder.Services.AddScoped<IBookingRepository, BookingRepository>();
 builder.Services.AddScoped<IRoomRepository, RoomRepository>();
@@ -35,7 +37,7 @@ builder.Services.AddScoped<ISessionParticipantRepository, SessionParticipantRepo
 builder.Services.AddScoped<IStudySessionRepository, StudySessionRepository>();
 builder.Services.AddScoped<BookingService>();
 builder.Services.AddScoped<SessionService>();
-builder.Services.AddScoped<RoomSearchService>();
+builder.Services.AddScoped<IRoomSearchService, RoomSearchService>();
 builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddSingleton(new BookingClock(TimeProvider.System, TimeZoneInfo.Local));
 

@@ -1,6 +1,8 @@
 using ITPE3200.Api.DTOs;
 using ITPE3200.Core.Rooms;
+using ITPE3200.Core.Workflows;
 using ITPE3200.Infrastructure.Data;
+using ITPE3200.Infrastructure.Services;
 using Microsoft.AspNetCore.Mvc;
 
 namespace ITPE3200.Api.Controllers;
@@ -11,11 +13,16 @@ public class RoomsController : ControllerBase
 {
     private readonly IRoomRepository _roomRepository;
     private readonly ILogger<RoomsController> _logger;
+    private readonly IRoomSearchService _roomSearchService;
 
-    public RoomsController(IRoomRepository roomRepository, ILogger<RoomsController> logger)
+    public RoomsController(
+        IRoomRepository roomRepository,
+        ILogger<RoomsController> logger,
+        IRoomSearchService roomSearchService)
     {
         _roomRepository = roomRepository;
         _logger = logger;
+        _roomSearchService = roomSearchService;
     }
 
     [HttpGet]
@@ -36,6 +43,29 @@ public class RoomsController : ControllerBase
         var roomDtos = rooms.Select(ToDto);
 
         return Ok(roomDtos);
+    }
+
+    [HttpGet("search")]
+    [EndpointSummary("Searches enabled rooms by name, floor, capacity and available time slot")]
+    [ProducesResponseType<IEnumerable<RoomDto>>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status500InternalServerError)]
+    public async Task<ActionResult<IEnumerable<RoomDto>>> Search(
+        [FromQuery] RoomSearchDto filters, CancellationToken cancellationToken)
+    {
+        var search = new RoomSearch(
+            filters.Date, filters.TimeSlot, filters.MinCapacity, filters.Floor, filters.Name);
+        var rooms = await _roomSearchService.Search(
+            search, filters.Page, filters.PageSize, cancellationToken);
+
+        return Ok(rooms.Select(room => new RoomDto
+        {
+            RoomId = room.Id,
+            Name = room.Name,
+            Floor = room.Floor,
+            Capacity = room.Capacity,
+            IsAvailable = true
+        }));
     }
 
     [HttpGet("{id:int}")]

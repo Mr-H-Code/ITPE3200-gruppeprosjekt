@@ -15,3 +15,23 @@ Accept: application/json
 ### Get a room that does not exist (404 with Problem Details)
 GET {{baseUrl}}/api/rooms/2147483647
 Accept: application/json
+
+### Combine name, floor and minimum capacity filters
+GET {{baseUrl}}/api/rooms/search?name=B&floor=2&minCapacity=6
+Accept: application/json
+
+### Available rooms for a two-hour slot (1 = 08:00, 2 = 10:00, up to 5 = 16:00)
+GET {{baseUrl}}/api/rooms/search?date=2026-12-01&timeSlot=1&minCapacity=4
+Accept: application/json
+
+### Paginate search results
+GET {{baseUrl}}/api/rooms/search?page=2&pageSize=5
+Accept: application/json
+
+### Invalid filter (400 validation response)
+GET {{baseUrl}}/api/rooms/search?minCapacity=0
+Accept: application/json
+
+### Incomplete date/slot pair (400 with code incomplete_slot)
+GET {{baseUrl}}/api/rooms/search?date=2026-12-01
+Accept: application/json
