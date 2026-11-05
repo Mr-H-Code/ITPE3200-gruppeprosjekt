@@ -134,10 +134,10 @@ Keep the existing Development start command and separate database configuration.
 Missing or invalid JWT configuration prevents startup with an explicit error.
 `GET /api/auth/me` returns token identity claims with a valid bearer token;
 missing, expired or invalid tokens receive 401 without a login-page redirect.
-This endpoint does not yet check the current account state in the database.
+Authenticated requests also check the current account and security stamp.
 Room endpoints remain public during this implementation step.
-Login/token issuance, one-time admin setup and student activation are not yet
-implemented. There is no public registration endpoint; account creation will
+Student activation is not yet implemented.
+There is no public registration endpoint; account creation will
 follow the admin-managed workflow from Subapp 1.
 
 ### Subapp 2: first administrator
@@ -164,5 +164,26 @@ An incorrect key or invalid input returns 400. Setup requests are limited to
 30 per connection IP per minute (429 beyond that).
 Remove the setup key from configuration after completion.
 
-JWT login and student invitations/activation are still pending. The created
-administrator cannot sign in through an API login endpoint yet.
+### Subapp 2: JWT login
+
+After setup, send `POST /api/auth/login` with `email` and `password`, as shown
+in `api.http`. A successful response contains `token`, `expiresAtUtc` and `user`
+(userId, email and roles). Copy the token into the local `@token` variable to
+call `GET /api/auth/me`. Never commit tokens, passwords or setup keys.
+
+Tokens expire one hour after login; browsing does not extend the deadline.
+Login does not create an authentication cookie. Wrong passwords, unknown users,
+unactivated accounts and locked accounts receive the same generic 401 response.
+Five failed password attempts lock an account for ten minutes. Login and setup
+share the 30 requests/IP/minute limit. Invalid DTOs receive 400.
+
+JWT validation rejects deleted accounts, changed security stamps and suspended
+accounts. Roles are reloaded from Identity on each authenticated request.
+Temporary failed-login lockouts prevent new logins but do not revoke issued
+tokens. Password-only login is rejected for 2FA-enabled accounts; an API 2FA
+flow is not implemented yet.
+
+There is no server-side JWT logout endpoint yet. Removing a token from a client
+does not revoke a copied token; it remains valid until expiry or account/stamp
+invalidation. Room endpoints remain public at this step.
+Student invitations and activation are still pending.

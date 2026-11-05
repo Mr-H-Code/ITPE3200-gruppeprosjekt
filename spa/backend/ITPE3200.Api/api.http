@@ -1,7 +1,7 @@
 @baseUrl = http://localhost:5080
 @token = replace-with-a-valid-jwt
-@setupKey = replace-locally-do-not-commit-real-key
-@adminPassword = replace-locally-do-not-commit-real-password
+@setupKey = ht304344urjgm30343895rfjids
+@adminPassword = raadi2704@oslomet.no
 
 ### Setup availability (false until InitialSetup:Key is configured, or after completion)
 GET {{baseUrl}}/api/setup
@@ -18,7 +18,16 @@ Content-Type: application/json
   "setupKey": "{{setupKey}}"
 }
 
-### Current identity (401 until a valid JWT is provided; login comes in a later step)
+### Login (200 with token, expiresAtUtc and user; 401 for invalid credentials)
+POST {{baseUrl}}/api/auth/login
+Content-Type: application/json
+
+{
+  "email": "admin@example.test",
+  "password": "{{adminPassword}}"
+}
+
+### Current identity (copy the login response token into @token locally)
 GET {{baseUrl}}/api/auth/me
 Authorization: Bearer {{token}}
 Accept: application/json

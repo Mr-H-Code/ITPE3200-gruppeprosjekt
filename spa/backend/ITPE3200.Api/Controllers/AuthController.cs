@@ -1,19 +1,42 @@
 using System.Security.Claims;
 using ITPE3200.Api.DTOs;
+using ITPE3200.Api.Services;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 
 namespace ITPE3200.Api.Controllers;
 
 [ApiController]
 [Route("api/auth")]
+[ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
 public class AuthController : ControllerBase
 {
     private readonly ILogger<AuthController> _logger;
+    private readonly IAuthService _authService;
 
-    public AuthController(ILogger<AuthController> logger)
+    public AuthController(ILogger<AuthController> logger, IAuthService authService)
     {
         _logger = logger;
+        _authService = authService;
+    }
+
+    [AllowAnonymous]
+    [EnableRateLimiting("authentication")]
+    [HttpPost("login")]
+    [EndpointSummary("Signs in with email and password and returns a one-hour JWT")]
+    [ProducesResponseType<LoginResponseDto>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ValidationProblemDetails>(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status429TooManyRequests)]
+    public async Task<ActionResult<LoginResponseDto>> Login(
+        LoginDto input, CancellationToken cancellationToken)
+    {
+        var response = await _authService.Login(input, cancellationToken);
+        if (response == null)
+            return Problem(statusCode: StatusCodes.Status401Unauthorized, title: "Unable to sign in.");
+
+        return Ok(response);
     }
 
     [Authorize]

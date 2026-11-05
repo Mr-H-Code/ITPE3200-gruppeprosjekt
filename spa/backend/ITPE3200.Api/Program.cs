@@ -7,6 +7,7 @@ using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.IdentityModel.Tokens;
 using System.Text;
+using System.Security.Claims;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
@@ -70,6 +71,32 @@ builder.Services.AddAuthentication(options =>
         RoleClaimType = "role",
         ClockSkew = TimeSpan.Zero
     };
+    options.Events = new JwtBearerEvents
+    {
+        OnTokenValidated = async context =>
+        {
+            var users = context.HttpContext.RequestServices.GetRequiredService<UserManager<IdentityUser>>();
+            var userId = context.Principal?.FindFirstValue("sub");
+            var stamp = context.Principal?.FindFirstValue("security_stamp");
+            var user = userId == null ? null : await users.FindByIdAsync(userId);
+            if (user == null || string.IsNullOrEmpty(stamp) ||
+                stamp != await users.GetSecurityStampAsync(user) ||
+                (user.LockoutEnabled && user.LockoutEnd == DateTimeOffset.MaxValue) ||
+                await users.GetTwoFactorEnabledAsync(user))
+            {
+                context.Fail("The account session is no longer valid.");
+                return;
+            }
+
+            // Apply current roles rather than trusting a role that may have changed since sign-in.
+            if (context.Principal?.Identity is ClaimsIdentity identity)
+            {
+                foreach (var claim in identity.FindAll("role").ToArray())
+                    identity.RemoveClaim(claim);
+                identity.AddClaims((await users.GetRolesAsync(user)).Select(role => new Claim("role", role)));
+            }
+        }
+    };
 });
 builder.Services.AddAuthorization();
 builder.Services.AddRateLimiter(options =>
@@ -98,6 +125,7 @@ builder.Services.AddExceptionHandler<BusinessRuleExceptionHandler>();
 builder.Services.AddScoped<IBookingRepository, BookingRepository>();
 builder.Services.AddScoped<IInitialSetupRepository, InitialSetupRepository>();
 builder.Services.AddScoped<IInitialSetupService, InitialSetupService>();
+builder.Services.AddScoped<IAuthService, AuthService>();
 builder.Services.AddScoped<IRoomRepository, RoomRepository>();
 builder.Services.AddScoped<ISessionMessageRepository, SessionMessageRepository>();
 builder.Services.AddScoped<ISessionParticipantRepository, SessionParticipantRepository>();
