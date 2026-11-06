@@ -113,3 +113,150 @@ DOTNET_USE_POLLING_FILE_WATCHER=1 DOTNET_HOSTBUILDER__RELOADCONFIGONCHANGE=false
 ```
 
 The two environment settings avoid local Linux file-watcher exhaustion; they do not change the application security policy. Unit and acceptance test projects remain separate from these integration tests.
+
+## Subapp 2: JWT configuration (first step)
+
+The API now validates HS256 bearer tokens. Configure `Jwt:Issuer`, `Jwt:Audience`
+and `Jwt:Key` in .NET User Secrets for local Development, or environment variables
+on the deployed server. The signing key must contain at least 32 UTF-8 bytes;
+generate a random key and never commit it. The UserSecretsId in the API project
+is only a store identifier, not the secret itself.
+
+From the repository root, configure each development installation:
+
+```text
+dotnet user-secrets set "Jwt:Issuer" "ITPE3200.Subapp2" --project spa\backend\ITPE3200.Api
+dotnet user-secrets set "Jwt:Audience" "ITPE3200.Subapp2.Frontend" --project spa\backend\ITPE3200.Api
+dotnet user-secrets set "Jwt:Key" "<your-random-signing-key>" --project spa\backend\ITPE3200.Api
+```
+
+Keep the existing Development start command and separate database configuration.
+Missing or invalid JWT configuration prevents startup with an explicit error.
+`GET /api/auth/me` returns token identity claims with a valid bearer token;
+missing, expired or invalid tokens receive 401 without a login-page redirect.
+Authenticated requests also check the current account and security stamp.
+Room endpoints require a valid JWT.
+There is no public registration endpoint; account creation will
+follow the admin-managed workflow from Subapp 1.
+
+### Subapp 2: first administrator
+
+Configure a private, randomly generated `InitialSetup:Key` in the API's User
+Secrets (or `InitialSetup__Key` environment variable). Unlike MVC, the API
+requires this key in Development too. Do not commit the key or passwords.
+
+```text
+dotnet user-secrets set "InitialSetup:Key" "<your-random-setup-key>" --project spa\backend\ITPE3200.Api
+```
+
+Restart the API. `GET /api/setup` returns `{"available":true}` only when the key
+is configured, no users exist, and setup has never completed. Send the JSON
+request shown in the API's `api.http` with your chosen email, matching passwords
+(15-128 characters), and setup key. Use a private HTTP client environment for
+real credentials, or revert local substitutions before committing.
+
+`POST /api/setup` returns 204 on success, without a token or cookie.
+The user, Admin role assignment and completion marker are saved in one
+transaction. Further setup attempts return 404, including after account
+deletion; concurrent requests cannot create a second initial administrator.
+An incorrect key or invalid input returns 400. Setup requests are limited to
+30 per connection IP per minute (429 beyond that).
+Remove the setup key from configuration after completion.
+
+### Subapp 2: JWT login
+
+After setup, send `POST /api/auth/login` with `email` and `password`, as shown
+in `api.http`. A successful response contains `token`, `expiresAtUtc` and `user`
+(userId, email and roles). Copy the token into the local `@token` variable to
+call `GET /api/auth/me`. Never commit tokens, passwords or setup keys.
+
+Tokens expire one hour after login; browsing does not extend the deadline.
+Login does not create an authentication cookie. Wrong passwords, unknown users,
+unactivated accounts and locked accounts receive the same generic 401 response.
+Five failed password attempts lock an account for ten minutes. Login and setup
+share the 30 requests/IP/minute limit. Invalid DTOs receive 400.
+
+JWT validation rejects deleted accounts, changed security stamps and suspended
+accounts. Roles are reloaded from Identity on each authenticated request.
+Temporary failed-login lockouts prevent new logins but do not revoke issued
+tokens. Password-only login is rejected for 2FA-enabled accounts; an API 2FA
+flow is not implemented yet.
+
+There is no server-side JWT logout endpoint yet. Removing a token from a client
+does not revoke a copied token; it remains valid until expiry or account/stamp
+invalidation.
+
+### Subapp 2: students and room administration
+
+Configure the future React origin locally (HTTPS on deployed installations;
+HTTP is accepted only for loopback development):
+
+```text
+dotnet user-secrets set "Frontend:Origin" "http://localhost:5173" --project spa\backend\ITPE3200.Api
+dotnet user-secrets set "Cors:AllowedOrigins:0" "http://localhost:5173" --project spa\backend\ITPE3200.Api
+```
+
+An Admin token can call `GET /api/admin/students` and
+`POST /api/admin/students` with `{"email":"student@example.test"}`.
+The POST returns 200 with a private `activationUrl`, not an automatically sent
+email. A repeated POST for the same pending account replaces its link and
+invalidates the previous one. Activated, locked and Admin accounts cannot
+receive activation links. The request cannot assign roles; standard users
+have no Admin role, as in MVC.
+
+The link points to the future React `/activate` page, which is not built yet.
+For manual API testing, extract `userId` and URL-decode `token` from its query
+parameters, then POST them with matching `password`/`confirmPassword` to
+`/api/auth/activate`. Do not send the percent-encoded token literally.
+Activation returns 204, does not sign in or confirm email ownership, and is
+single-use. Links expire after one hour. Invalid, replaced and used links
+return 400. Activation and link issuance use the authentication rate limit.
+Students can sign in through the existing login endpoint after activation.
+
+All room endpoints now require a bearer token. Only Admin can POST, PUT or
+DELETE rooms; a signed-in student receives 403 for these operations.
+POST returns 201 with a Location header, PUT returns 200, DELETE returns 204.
+Missing rooms return 404, invalid fields 400, and conflicting changes 409.
+Upcoming session owners count toward capacity when reducing room size.
+Rooms with bookings or study sessions cannot be deleted; disable them instead.
+Checks and writes share a SQLite transaction. Existing domain entities and
+MVC files have not changed. API requests are demonstrated in `api.http`.
+
+### Subapp 2: bookings, sessions and chat
+
+The `bookings.http` request file demonstrates the authenticated workflow.
+POST/PUT `/api/bookings` accepts roomId, date, timeSlot (1-5), subject, topic
+and allowParticipants. Slots start at 08:00, 10:00, 12:00, 14:00 and 16:00
+in the server's local timezone and last two hours, matching Subapp 1.
+The response includes the date, slot and timezone; message timestamps use UTC.
+Use a future date when testing.
+
+Only the booking owner can GET, PUT or DELETE an individual booking, including
+when another user is Admin. GET `/api/bookings` lists the current user's own
+bookings with page/pageSize. Create returns 201 and a Location header; update
+returns 200, cancellation returns 204. Room/time conflicts return 409 and
+past/invalid input returns 400. Booking writes update the associated StudySession
+in the same transaction. Cancellation cascades to its participants and messages.
+
+GET `/api/sessions` supports combined subject, roomId, floor, from/to (inclusive
+dates), minFreeSeats and pagination filters on upcoming sessions. Closed sessions
+are visible only to their owner/members. A free-seat filter requires the room
+and session to permit joining. There is no building filter because the existing
+Room model has no building field. No domain entities have been added or renamed.
+GET `/api/sessions/{id}` provides session details and membership flags.
+
+POST `/api/sessions/{id}/participants` joins; DELETE
+`/api/sessions/{id}/participants/me` leaves. Owners count toward capacity and
+cannot leave without cancelling their booking. Joining twice does not add a
+duplicate participant. Closed, expired, disabled-room or full sessions reject
+new participants with 409. Capacity/overlap checks and writes share SQLite
+transactions to serialize competing changes.
+
+Members, including the owner, can list/create messages at
+`/api/sessions/{id}/messages` and GET an individual message by appending its ID.
+POST returns 201 with Location. Only the author, while still a member, can
+PUT or DELETE a message (200/204). Admin status does not bypass membership
+or authorship. Missing/inaccessible resources return 404. Content is trimmed,
+required and limited to 1000 characters. Message lists use an ascending ID
+cursor: afterId (default 0), take (1-100, default 100). Responses include
+isMine for frontend edit/delete controls. No frontend or live polling exists yet.

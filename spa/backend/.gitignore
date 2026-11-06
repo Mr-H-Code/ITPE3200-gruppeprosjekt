@@ -1,0 +1,8 @@
+**/bin/
+**/obj/
+**/Logs/
+**/*.db
+**/*.db-shm
+**/*.db-wal
+**/.keys/
+TestResults/
