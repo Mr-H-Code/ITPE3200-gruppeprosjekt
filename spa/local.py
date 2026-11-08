@@ -1,8 +1,11 @@
 """Portable development commands; the Makefile is only a convenient entry point."""
 
 import argparse
+import importlib.util
+import json
 import os
 from pathlib import Path
+import secrets
 import shutil
 import signal
 import socket
@@ -15,6 +18,9 @@ import time
 ROOT = Path(__file__).resolve().parent.parent
 FRONTEND = ROOT / "spa" / "frontend"
 BACKEND_HELPER = ROOT / "spa" / "backend" / "local.py"
+# Match the separate database selected by backend/local.py, not an appsettings DB.
+LOCAL_DATABASE = BACKEND_HELPER.parent / "ITPE3200.Api" / "subapp2-automated.db"
+BACKEND_PROJECTS = ("ITPE3200.Api", "ITPE3200.Core", "ITPE3200.Infrastructure")
 WINDOWS = os.name == "nt"
 # Only generated frontend directories belong in clean. Never delete source or data.
 GENERATED = ("node_modules", "dist", "coverage", ".vite", ".cache", "test-results")
@@ -64,11 +70,51 @@ def environment(api_port: int, frontend_port: int) -> dict[str, str]:
     return values
 
 
-def backend_command(api_port: int, setup: bool = False) -> list[str]:
-    command = [sys.executable, str(BACKEND_HELPER), "--port", str(api_port)]
-    if setup:
-        command.append("--setup")
-    return command
+def backend_command(api_port: int) -> list[str]:
+    return [sys.executable, str(BACKEND_HELPER), "--port", str(api_port)]
+
+
+def load_backend_helper():
+    # Importing does not execute its main() or its automatic-admin setup routine.
+    spec = importlib.util.spec_from_file_location("backend_local", BACKEND_HELPER)
+    helper = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(helper)
+    return helper
+
+
+def setup_backend() -> None:
+    dotnet = executable("dotnet")
+    backend = load_backend_helper()
+    # Reuse JWT configuration only. backend.setup() would create an admin for us.
+    backend.configure_secrets()
+    project = str(backend.PROJECT)
+    result = subprocess.run(
+        [dotnet, "user-secrets", "list", "--project", project, "--json"],
+        capture_output=True, text=True, check=True,
+    )
+    # Capture secret values privately; never print the JWT signing key.
+    payload = result.stdout
+    # dotnet wraps --json output in //BEGIN and //END marker lines.
+    if "//BEGIN" in payload:
+        payload = payload.split("//BEGIN", 1)[1].rsplit("//END", 1)[0]
+    configuration = json.loads(payload)
+    if not isinstance(configuration, dict):
+        raise RuntimeError("Expected a JSON object from dotnet user-secrets list.")
+    # The API gives environment variables precedence over User Secrets.
+    environment_key = next((value for name, value in os.environ.items() if name.lower() == "initialsetup__key"), None)
+    setup_key = environment_key if environment_key is not None else configuration.get("InitialSetup:Key", "")
+    if not setup_key and environment_key is None:
+        setup_key = secrets.token_urlsafe(32)
+        subprocess.run(
+            [dotnet, "user-secrets", "set", "--project", project],
+            input=json.dumps({"InitialSetup:Key": setup_key}), text=True,
+            stdout=subprocess.DEVNULL, check=True,
+        )
+    if not isinstance(setup_key, str) or not setup_key.strip() or len(setup_key) > 256:
+        raise RuntimeError("InitialSetup:Key must be a nonempty string of at most 256 characters.")
+    subprocess.run([dotnet, "build", project], check=True)
+    print("No administrator was created. On a fresh database, open React's first-administrator setup screen.")
+    print(f"Private setup key (paste into that form; do not commit): {setup_key}", flush=True)
 
 
 def vite_command(node: list[str], *arguments: str) -> list[str]:
@@ -170,8 +216,37 @@ def clean() -> None:
     print("Frontend dependencies, build output, and caches removed. Source, lockfile, settings, and databases kept.")
 
 
+def reset_database() -> None:
+    # SQLite can leave write-ahead-log, shared-memory, or rollback-journal files.
+    # Name each file explicitly so other databases and backups are never matched.
+    paths = [Path(str(LOCAL_DATABASE) + suffix) for suffix in ("", "-wal", "-shm", "-journal")]
+    for path in paths:
+        if path.is_dir() and not path.is_symlink():
+            raise RuntimeError(f"Expected a SQLite file, but found a directory: {path}")
+    for path in paths:
+        if path.exists() or path.is_symlink():
+            path.unlink()
+            print(f"Removed {path}")
+    print("Local test database reset: its accounts, bookings, sessions, and messages are removed.")
+    print("User Secrets and other databases are kept. Run setup to create a fresh local administrator.")
+
+
+def clean_backend_build() -> None:
+    # Restrict build cleanup to the three known SPA projects; keep MVC untouched.
+    for project in BACKEND_PROJECTS:
+        for name in ("bin", "obj"):
+            path = BACKEND_HELPER.parent / project / name
+            if path.is_symlink():
+                path.unlink()
+            elif path.is_dir():
+                shutil.rmtree(path, onerror=remove_readonly)
+            else:
+                continue
+            print(f"Removed {path}")
+
+
 def main() -> None:
-    actions = ("help", "setup", "setup-backend", "setup-frontend", "run", "run-backend", "run-frontend", "test", "test-frontend", "test-tools", "build", "clean")
+    actions = ("help", "setup", "setup-backend", "setup-frontend", "run", "run-backend", "run-frontend", "test", "test-frontend", "test-tools", "build", "clean", "reset", "clean-run")
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("action", choices=actions, nargs="?", default="help")
     parser.add_argument("--api-port", type=int, default=5080)
@@ -184,7 +259,8 @@ def main() -> None:
     action = args.action
     if action == "help":
         print("From the repository root: make <command>. From spa/: make -C .. <command>.")
-        print("setup: install frontend and set up backend; run: start both; clean: remove generated frontend files.")
+        print("setup: install frontend and prepare backend for MANUAL admin setup; run: start both; clean: remove generated frontend files.")
+        print("reset: DELETE the local test database; clean-run: DELETE local data, clean, set up, then start both.")
         print("test: frontend tests + build + tooling tests; test-frontend: frontend tests; test-tools: Python tooling tests.")
         print("Also: setup-backend, setup-frontend, run-backend, run-frontend, build.")
         print("Optional: API_PORT=5081 FRONTEND_PORT=5174. Prerequisites: GNU Make, Python 3.10+, .NET 10 SDK, Node.js + npm.")
@@ -192,17 +268,34 @@ def main() -> None:
     if action == "clean":
         clean()
         return
+    if action in ("reset", "clean-run"):
+        # Stop the current make run with Ctrl+C before deleting SQLite files.
+        # Checking first also protects data if a selected port is already occupied.
+        check_port(args.api_port)
+        check_port(args.frontend_port)
+    if action == "reset":
+        reset_database()
+        return
     if action == "test-tools":
         subprocess.run([sys.executable, "-B", "-m", "unittest", "discover", "-s", str(ROOT / "spa" / "tooling_tests"), "-v"], check=True)
         return
 
     values = environment(args.api_port, args.frontend_port)
     node = node_command() if action not in ("setup-backend", "run-backend") else []
-    if action in ("setup", "setup-frontend"):
+    if action == "clean-run":
+        # Check installed prerequisites before deleting any files or local data.
+        executable("dotnet")
+        npm_command(node)
+        reset_database()
+        clean()
+        clean_backend_build()
+    # Keep cleanup, dependency installation, manual-account setup, and startup
+    # sequential in one Python command, including when Make uses parallel jobs.
+    if action in ("setup", "setup-frontend", "clean-run"):
         subprocess.run([*npm_command(node), "ci"], cwd=FRONTEND, check=True)
-    if action in ("setup", "setup-backend"):
-        subprocess.run(backend_command(args.api_port, setup=True), cwd=ROOT, env=values, check=True)
-    if action in ("run", "run-backend", "run-frontend"):
+    if action in ("setup", "setup-backend", "clean-run"):
+        setup_backend()
+    if action in ("run", "run-backend", "run-frontend", "clean-run"):
         commands = []
         if action != "run-frontend":
             check_port(args.api_port)

@@ -124,14 +124,24 @@ React frontend; `make run` starts both. To use only the backend, run
 `make setup-backend` once, then `make run-backend`. See
 [`spa_make_workflow.md`](spa_make_workflow.md) for frontend tests, cleanup, ports,
 and commands from `spa/`.
-Windows does not include Make by default; the direct backend-only commands are:
+The Make setup targets create missing JWT configuration, prepare/print a private
+first-admin setup key, and build the API. They create no user. On a fresh database,
+create the first admin yourself through React's setup form, using that key and your
+own email/password. To delete local test data, reinstall/build, and start both apps
+for a fresh manual setup, use `make clean-run` (or `make -C .. clean-run` from `spa/`).
+`make reset` deletes only the separate local test database and its SQLite sidecars;
+stop the running app first. Other databases and User Secrets are preserved.
+
+Windows does not include Make by default. The original direct backend-only
+commands below are still available, but **their --setup creates an admin
+automatically**, unlike the Make workflow:
 
 ```powershell
 python spa\backend\local.py --setup
 python spa\backend\local.py
 ```
 
-Setup builds the API, creates missing JWT configuration in your local User
+The direct `spa/backend/local.py --setup` builds the API, creates missing JWT configuration in your local User
 Secrets without replacing valid existing keys, and migrates a separate
 `spa/backend/ITPE3200.Api/subapp2-automated.db` database. Existing databases are
 not deleted or modified. On the first setup, it creates `admin@example.test`,

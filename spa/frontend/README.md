@@ -13,6 +13,12 @@ frontend dependencies/output. See
 [`../../Dokumenter/spa_make_workflow.md`](../../Dokumenter/spa_make_workflow.md)
 for cross-platform prerequisites, individual targets, and cleanup details.
 
+To start with empty local data and reinstall/rebuild both apps, stop any running
+instance with Ctrl+C, then use `make -C .. clean-run` from `spa/`. This deletes the
+local test database and its accounts. Setup prints a private setup key; create
+the first administrator yourself through React's setup form. `make -C .. reset`
+deletes just that test database. Other databases, User Secrets, and source stay.
+
 The direct frontend commands remain available:
 
 Install Node.js 22.12+ (or a newer supported release) with npm. From `spa/`:

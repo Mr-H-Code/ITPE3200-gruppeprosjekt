@@ -12,7 +12,7 @@ RUNNER = "$(PYTHON)" spa/local.py
 PORTS = --api-port $(API_PORT) --frontend-port $(FRONTEND_PORT)
 
 .DEFAULT_GOAL := help
-.PHONY: help setup setup-backend setup-frontend run run-backend run-frontend test test-frontend test-tools build clean
+.PHONY: help setup setup-backend setup-frontend run run-backend run-frontend test test-frontend test-tools build clean reset clean-run
 
 help:
 	$(RUNNER) help
@@ -49,3 +49,9 @@ build:
 
 clean:
 	$(RUNNER) clean
+
+reset:
+	$(RUNNER) reset $(PORTS)
+
+clean-run:
+	$(RUNNER) clean-run $(PORTS)

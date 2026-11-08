@@ -3,6 +3,7 @@
 from contextlib import redirect_stdout
 import importlib.util
 import io
+import json
 from pathlib import Path
 import subprocess
 import sys
@@ -26,8 +27,127 @@ class LocalCommandsTests(unittest.TestCase):
         self.assertEqual(values["Frontend__Origin"], "http://localhost:5174")
 
     def test_backend_uses_current_python_and_the_existing_helper(self):
-        command = local.backend_command(5081, setup=True)
-        self.assertEqual(command, [sys.executable, str(local.BACKEND_HELPER), "--port", "5081", "--setup"])
+        command = local.backend_command(5081)
+        self.assertEqual(command, [sys.executable, str(local.BACKEND_HELPER), "--port", "5081"])
+
+    def test_backend_preparation_preserves_the_setup_key_and_creates_no_admin(self):
+        backend = Mock(PROJECT=Path("backend/ITPE3200.Api/ITPE3200.Api.csproj"))
+        result = subprocess.CompletedProcess([], 0, stdout='//BEGIN\n{"InitialSetup:Key":"operator-key","Jwt:Key":"private-signing-key-//END-suffix"}\n//END\n')
+        output = io.StringIO()
+        with patch.dict(local.os.environ, {}, clear=True), patch.object(local, "executable", return_value="dotnet"), patch.object(local, "load_backend_helper", return_value=backend), patch.object(local.subprocess, "run", side_effect=[result, subprocess.CompletedProcess([], 0)]) as run, redirect_stdout(output):
+            local.setup_backend()
+        backend.configure_secrets.assert_called_once()
+        backend.setup.assert_not_called()
+        self.assertEqual(run.call_count, 2)  # Read configuration, then build; no account-creation HTTP call.
+        self.assertIn("operator-key", output.getvalue())
+        self.assertNotIn("private-signing-key", output.getvalue())
+
+    def test_backend_preparation_generates_only_a_missing_private_setup_key(self):
+        backend = Mock(PROJECT=Path("backend/ITPE3200.Api/ITPE3200.Api.csproj"))
+        result = subprocess.CompletedProcess([], 0, stdout='//BEGIN\n{}\n//END\n')
+        with patch.dict(local.os.environ, {}, clear=True), patch.object(local, "executable", return_value="dotnet"), patch.object(local, "load_backend_helper", return_value=backend), patch.object(local.secrets, "token_urlsafe", return_value="fresh-setup-key"), patch.object(local.subprocess, "run", side_effect=[result, subprocess.CompletedProcess([], 0), subprocess.CompletedProcess([], 0)]) as run, redirect_stdout(io.StringIO()):
+            local.setup_backend()
+        self.assertEqual(json.loads(run.call_args_list[1].kwargs["input"]), {"InitialSetup:Key": "fresh-setup-key"})
+        backend.setup.assert_not_called()
+
+    def test_setup_prints_the_environment_override_that_the_api_will_actually_use(self):
+        backend = Mock(PROJECT=Path("backend/ITPE3200.Api/ITPE3200.Api.csproj"))
+        result = subprocess.CompletedProcess([], 0, stdout='//BEGIN\n{"InitialSetup:Key":"stored-key"}\n//END\n')
+        output = io.StringIO()
+        with (
+            patch.dict(local.os.environ, {"INITIALSETUP__KEY": "environment-key"}, clear=True),
+            patch.object(local, "executable", return_value="dotnet"),
+            patch.object(local, "load_backend_helper", return_value=backend),
+            patch.object(local.subprocess, "run", side_effect=[result, subprocess.CompletedProcess([], 0)]) as run,
+            redirect_stdout(output),
+        ):
+            local.setup_backend()
+        self.assertIn("environment-key", output.getvalue())
+        self.assertNotIn("stored-key", output.getvalue())
+        self.assertEqual(run.call_count, 2)
+
+    def test_reset_deletes_only_the_named_local_database_and_sqlite_sidecars(self):
+        with tempfile.TemporaryDirectory() as folder:
+            database = Path(folder) / "subapp2-automated.db"
+            removed = [Path(str(database) + suffix) for suffix in ("", "-wal", "-shm", "-journal")]
+            kept = [Path(folder) / "other.db", Path(folder) / "subapp2-automated.db.bak"]
+            for path in [*removed, *kept]:
+                path.write_text("fixture")
+            with patch.object(local, "LOCAL_DATABASE", database), redirect_stdout(io.StringIO()):
+                local.reset_database()
+                local.reset_database()
+            self.assertTrue(all(not path.exists() for path in removed))
+            self.assertTrue(all(path.read_text() == "fixture" for path in kept))
+
+    def test_reset_refuses_an_unexpected_directory_before_deleting_any_file(self):
+        with tempfile.TemporaryDirectory() as folder:
+            database = Path(folder) / "subapp2-automated.db"
+            database.write_text("keep if reset cannot complete")
+            Path(str(database) + "-wal").mkdir()
+            with patch.object(local, "LOCAL_DATABASE", database):
+                with self.assertRaisesRegex(RuntimeError, "found a directory"):
+                    local.reset_database()
+            self.assertTrue(database.is_file())
+
+    def test_reset_requires_stopping_the_running_app_before_deletion(self):
+        with patch.object(local.sys, "argv", ["local.py", "reset"]), patch.object(local, "check_port", side_effect=RuntimeError("Port is already in use")), patch.object(local, "reset_database") as reset:
+            with self.assertRaisesRegex(RuntimeError, "Port is already in use"):
+                local.main()
+            reset.assert_not_called()
+
+    def test_clean_backend_build_keeps_source_database_and_other_projects(self):
+        with tempfile.TemporaryDirectory() as folder:
+            backend = Path(folder)
+            for project in local.BACKEND_PROJECTS:
+                for name in ("bin", "obj"):
+                    path = backend / project / name
+                    path.mkdir(parents=True)
+                    (path / "generated").touch()
+                (backend / project / "keep.csproj").touch()
+            other = backend / "OtherProject/bin"
+            other.mkdir(parents=True)
+            database = backend / "ITPE3200.Api/subapp2-automated.db"
+            database.touch()
+            with patch.object(local, "BACKEND_HELPER", backend / "local.py"), redirect_stdout(io.StringIO()):
+                local.clean_backend_build()
+            for project in local.BACKEND_PROJECTS:
+                self.assertFalse((backend / project / "bin").exists())
+                self.assertFalse((backend / project / "obj").exists())
+                self.assertTrue((backend / project / "keep.csproj").exists())
+            self.assertTrue(database.exists())
+            self.assertTrue(other.exists())
+
+    def test_clean_run_orders_reset_cleanup_manual_setup_and_startup(self):
+        actions = []
+        with (
+            patch.object(local.sys, "argv", ["local.py", "clean-run"]),
+            patch.object(local, "check_port"),
+            patch.object(local, "node_command", return_value=["node"]),
+            patch.object(local, "npm_command", return_value=["npm"]),
+            patch.object(local, "executable", return_value="dotnet"),
+            patch.object(local, "reset_database", side_effect=lambda: actions.append("reset")),
+            patch.object(local, "clean", side_effect=lambda: actions.append("clean frontend")),
+            patch.object(local, "clean_backend_build", side_effect=lambda: actions.append("clean backend")),
+            patch.object(local.subprocess, "run", side_effect=lambda *a, **kw: actions.append("install frontend")),
+            patch.object(local, "setup_backend", side_effect=lambda: actions.append("prepare manual setup")),
+            patch.object(local, "vite_command", return_value=["node", "vite"]),
+            patch.object(local, "run_servers", side_effect=lambda *a: actions.append("run")),
+            redirect_stdout(io.StringIO()),
+        ):
+            local.main()
+        self.assertEqual(actions, ["reset", "clean frontend", "clean backend", "install frontend", "prepare manual setup", "run"])
+
+    def test_clean_run_checks_prerequisites_before_deleting_local_data(self):
+        with patch.object(local.sys, "argv", ["local.py", "clean-run"]), patch.object(local, "check_port"), patch.object(local, "node_command", return_value=["node"]), patch.object(local, "executable", side_effect=RuntimeError("Cannot find dotnet")), patch.object(local, "reset_database") as reset:
+            with self.assertRaisesRegex(RuntimeError, "Cannot find dotnet"):
+                local.main()
+            reset.assert_not_called()
+
+    def test_clean_run_does_not_start_servers_if_dependency_installation_fails(self):
+        with patch.object(local.sys, "argv", ["local.py", "clean-run"]), patch.object(local, "check_port"), patch.object(local, "node_command", return_value=["node"]), patch.object(local, "npm_command", return_value=["npm"]), patch.object(local, "executable", return_value="dotnet"), patch.object(local, "reset_database"), patch.object(local, "clean"), patch.object(local, "clean_backend_build"), patch.object(local.subprocess, "run", side_effect=subprocess.CalledProcessError(1, "npm")), patch.object(local, "run_servers") as run:
+            with self.assertRaises(subprocess.CalledProcessError):
+                local.main()
+            run.assert_not_called()
 
     def test_node_versions_match_the_frontend_engine_requirement(self):
         with patch.object(local, "executable", return_value="node"):
