@@ -118,13 +118,13 @@ The two environment settings avoid local Linux file-watcher exhaustion; they do 
 
 ### Automated local setup (Windows)
 
-Install the .NET 10 SDK and open a terminal at the repository root.
+Install Python 3.10 or newer and the .NET 10 SDK, then open a terminal at the repository root.
 If GNU Make is installed, run `make setup` once, then `make run`.
 Windows does not include Make by default; the equivalent commands are:
 
 ```powershell
-powershell.exe -NoProfile -ExecutionPolicy Bypass -File spa\backend\local.ps1 -Setup
-powershell.exe -NoProfile -ExecutionPolicy Bypass -File spa\backend\local.ps1
+python spa\backend\local.py --setup
+python spa\backend\local.py
 ```
 
 Setup builds the API, creates missing JWT configuration in your local User
@@ -139,8 +139,9 @@ The setup key is passed only to the temporary setup process.
 
 Setup stops its temporary API. The run command starts the same database at
 `http://localhost:5080`; leave the terminal open and stop with Ctrl+C.
-If the port is occupied, stop the existing server or pass `-Port 5081` to
-either PowerShell command. For HTTP testing, use the same port in `api.http`,
+If the port is occupied, stop the existing server or pass `--port 5081` to
+either Python command. No third-party Python packages are required.
+For HTTP testing, use the same port in `api.http`,
 log in with the printed credentials, and copy the response token into `@token`.
 There is no React UI or interactive Swagger UI yet; `/openapi/v1.json` is JSON.
 

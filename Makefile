@@ -1,7 +1,7 @@
 .PHONY: setup run
 
 setup:
-	powershell.exe -NoProfile -ExecutionPolicy Bypass -File spa\backend\local.ps1 -Setup
+	python spa\backend\local.py --setup
 
 run:
-	powershell.exe -NoProfile -ExecutionPolicy Bypass -File spa\backend\local.ps1
+	python spa\backend\local.py

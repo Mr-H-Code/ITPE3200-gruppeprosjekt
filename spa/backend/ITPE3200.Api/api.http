@@ -11,7 +11,7 @@
 GET {{baseUrl}}/api/setup
 Accept: application/json
 
-### One-time admin setup (skip this when local.ps1 -Setup has already created the admin)
+### One-time admin setup (skip this when local.py --setup has already created the admin)
 POST {{baseUrl}}/api/setup
 Content-Type: application/json
 
