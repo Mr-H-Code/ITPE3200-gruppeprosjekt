@@ -5,13 +5,13 @@
 @roomId = replace-with-created-test-room-id
 @token = replace-with-a-valid-jwt
 @setupKey = replace-locally-do-not-commit-real-key
-@adminPassword = replace-locally-do-not-commit-real-password
+@adminPassword = replace-with-password-printed-by-local-setup
 
 ### Setup availability (false until InitialSetup:Key is configured, or after completion)
 GET {{baseUrl}}/api/setup
 Accept: application/json
 
-### One-time admin setup (204; no automatic sign-in; subsequent attempts receive 404)
+### One-time admin setup (skip this when local.ps1 -Setup has already created the admin)
 POST {{baseUrl}}/api/setup
 Content-Type: application/json
 

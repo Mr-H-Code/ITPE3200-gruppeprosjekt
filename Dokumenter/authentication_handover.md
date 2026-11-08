@@ -116,6 +116,36 @@ The two environment settings avoid local Linux file-watcher exhaustion; they do 
 
 ## Subapp 2: JWT configuration (first step)
 
+### Automated local setup (Windows)
+
+Install the .NET 10 SDK and open a terminal at the repository root.
+If GNU Make is installed, run `make setup` once, then `make run`.
+Windows does not include Make by default; the equivalent commands are:
+
+```powershell
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File spa\backend\local.ps1 -Setup
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File spa\backend\local.ps1
+```
+
+Setup builds the API, creates missing JWT configuration in your local User
+Secrets without replacing valid existing keys, and migrates a separate
+`spa/backend/ITPE3200.Api/subapp2-automated.db` database. Existing databases are
+not deleted or modified. On the first setup, it creates `admin@example.test`,
+prints a random password once, and tests login and authenticated room access.
+Save that password privately. Do not commit passwords, tokens, or setup keys
+to `api.http`. Repeating setup preserves accounts and does not reset passwords;
+it checks API startup and OpenAPI instead of testing existing account login.
+The setup key is passed only to the temporary setup process.
+
+Setup stops its temporary API. The run command starts the same database at
+`http://localhost:5080`; leave the terminal open and stop with Ctrl+C.
+If the port is occupied, stop the existing server or pass `-Port 5081` to
+either PowerShell command. For HTTP testing, use the same port in `api.http`,
+log in with the printed credentials, and copy the response token into `@token`.
+There is no React UI or interactive Swagger UI yet; `/openapi/v1.json` is JSON.
+
+### Manual configuration
+
 The API now validates HS256 bearer tokens. Configure `Jwt:Issuer`, `Jwt:Audience`
 and `Jwt:Key` in .NET User Secrets for local Development, or environment variables
 on the deployed server. The signing key must contain at least 32 UTF-8 bytes;
