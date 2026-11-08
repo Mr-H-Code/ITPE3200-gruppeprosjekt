@@ -1,37 +1,50 @@
 @model IReadOnlyList<ITPE3200.Core.Bookings.Booking>
 @{
-    ViewData["Title"] = "My Bookings";
+    ViewData["Title"] = "My bookings";
 }
-<link rel="stylesheet" href="~/css/studyrooms.css" asp-append-version="true" />
-<div class="mybookings-page">
-    <div class="mybookings-header">
-        <div><h1>My bookings</h1><p>Your study room bookings.</p></div>
-        <a asp-controller="Dashboard" asp-action="Index" class="back-button">Back</a>
+
+<h1>My bookings</h1>
+<p class="lead">Sessions you've created.</p>
+
+@if (!Model.Any())
+{
+    <div class="card">
+        You have no bookings yet. <a asp-action="Booking">Book a room</a>
     </div>
-    @if (!Model.Any())
+}
+else
+{
+    @foreach (var booking in Model)
     {
-        <div class="booking-item"><p>You have no bookings yet.</p></div>
-    }
-    else
-    {
-        <div class="mybookings-list">
-            @foreach (var booking in Model)
-            {
-                var start = booking.StartTime;
-                var end = booking.EndTime;
-                <div class="booking-item">
-                    <div>
-                        <h3>@booking.Room.Name · @booking.StudySession.Title</h3>
-                        <p>@booking.StudySession.Subject</p>
-                        <p>@start.ToString("yyyy-MM-dd HH:mm") - @end.ToString("HH:mm") (@TimeZoneInfo.Local.Id)</p>
-                    </div>
-                    <div>
-                        <a asp-action="Details" asp-route-id="@booking.BookingId">View</a>
-                        <a asp-action="Edit" asp-route-id="@booking.BookingId">Edit</a>
-                        <a asp-action="Delete" asp-route-id="@booking.BookingId">Cancel</a>
-                    </div>
-                </div>
-            }
+        var isToday = booking.StartTime.Date == DateTime.Today;
+
+        <div class="room" style="margin-bottom:14px">
+            <div class="tile @(isToday ? "group" : "busy")">
+                <b>@booking.StartTime.ToString("HH")</b>
+                <span>@(isToday ? "Today" : booking.StartTime.ToString("ddd d"))</span>
+            </div>
+
+            <div class="text">
+                <span class="tag">@booking.StudySession.Subject</span>
+                @if (booking.StudySession.AllowParticipants == 1)
+                {
+                    <span class="tag open">Open</span>
+                }
+                else
+                {
+                    <span class="tag">Private</span>
+                }
+                <div class="title" style="margin-top:4px">@booking.StudySession.Title</div>
+                <div class="info">@booking.Room.Name · Floor @booking.Room.Floor · @booking.StartTime.ToString("HH:mm")–@booking.EndTime.ToString("HH:mm")</div>
+            </div>
+
+            <a asp-action="Details" asp-route-id="@booking.BookingId" class="btn btn-soft">View</a>
+            <a asp-action="Edit" asp-route-id="@booking.BookingId" class="btn btn-line">Edit</a>
+            <a asp-action="Delete" asp-route-id="@booking.BookingId" class="btn btn-red">Cancel</a>
         </div>
     }
-</div>
+}
+
+<p style="margin-top:16px">
+    <a asp-action="Booking" class="btn btn-main">+ New booking</a>
+</p>

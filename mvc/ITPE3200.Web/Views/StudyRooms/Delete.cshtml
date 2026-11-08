@@ -1,19 +1,23 @@
 @model ITPE3200.Core.Bookings.Booking
 @{
-    ViewData["Title"] = "Cancel Booking";
+    ViewData["Title"] = "Cancel booking";
 }
-<link rel="stylesheet" href="~/css/studyrooms.css" asp-append-version="true" />
-<div class="details-page">
-    <div class="details-card">
-        <div class="details-header"><h1>Cancel booking</h1></div>
-        <p>Cancel this booking and free the room for this time?</p>
-        <div asp-validation-summary="All" class="text-danger" role="alert"></div>
-        <partial name="_BookingSummary" model="Model" />
-        <form asp-action="Delete" asp-route-id="@Model.BookingId" method="post">
-            <div class="booking-buttons">
-                <a asp-action="Details" asp-route-id="@Model.BookingId" class="back-button">Keep booking</a>
-                <button type="submit" class="delete-button">Cancel booking</button>
-            </div>
-        </form>
-    </div>
+
+<h1>Cancel this booking?</h1>
+<p class="lead">The room becomes free for others. This can't be undone.</p>
+
+<div class="card" style="max-width: 620px">
+    <div asp-validation-summary="All" class="validation-summary-errors" role="alert"></div>
+
+    <partial name="_BookingSummary" model="Model" />
+
+    @if (Model.StudySession.Participants.Count > 0)
+    {
+        <div class="note">@Model.StudySession.Participants.Count other @(Model.StudySession.Participants.Count == 1 ? "student has" : "students have") joined and will lose their spot.</div>
+    }
+
+    <form asp-action="Delete" asp-route-id="@Model.BookingId" method="post" class="actions">
+        <a asp-action="Details" asp-route-id="@Model.BookingId" class="btn btn-soft">Keep booking</a>
+        <button type="submit" class="btn btn-red">Cancel booking</button>
+    </form>
 </div>

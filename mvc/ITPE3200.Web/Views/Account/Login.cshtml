@@ -3,24 +3,24 @@
     ViewData["Title"] = "Sign in";
 }
 
-<h1>Sign in</h1>
+<div class="card" style="max-width:420px; margin:40px auto">
+    <h1>Sign in</h1>
+    <p class="lead">Use the account you activated from your invitation link.</p>
 
-<form asp-controller="Account" asp-action="Login" method="post">
-    <div asp-validation-summary="All" class="text-danger"></div>
-    <input asp-for="ReturnUrl" type="hidden" />
+    <form asp-controller="Account" asp-action="Login" method="post">
+        <div asp-validation-summary="All" class="validation-summary-errors"></div>
+        <input asp-for="ReturnUrl" type="hidden" />
 
-    <div class="mb-3">
-        <label asp-for="Email" class="form-label"></label>
-        <input asp-for="Email" class="form-control" autocomplete="username" />
-        <span asp-validation-for="Email" class="text-danger"></span>
-    </div>
+        <label asp-for="Email"></label>
+        <input asp-for="Email" autocomplete="username" />
+        <span asp-validation-for="Email" class="field-validation-error"></span>
 
-    <div class="mb-3">
-        <label asp-for="Password" class="form-label"></label>
-        <input asp-for="Password" class="form-control" autocomplete="current-password" />
-        <span asp-validation-for="Password" class="text-danger"></span>
-    </div>
+        <label asp-for="Password"></label>
+        <input asp-for="Password" autocomplete="current-password" />
+        <span asp-validation-for="Password" class="field-validation-error"></span>
 
-    <button type="submit" class="btn btn-primary">Sign in</button>
-</form>
-<p class="mt-3">Forgot your password? Contact an administrator for a private reset link.</p>
+        <button type="submit" class="btn btn-main" style="width:100%; margin-top:20px">Sign in</button>
+    </form>
+
+    <p style="margin:16px 0 0; font-size:13px; color:#7A6B5E">Forgot your password? Contact an administrator for a private reset link.</p>
+</div>

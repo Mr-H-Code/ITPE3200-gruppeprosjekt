@@ -1,8 +1,8 @@
 @model ITPE3200.Core.Bookings.Booking
-<div class="details-info">
-    <p><strong>Room:</strong> @Model.Room.Name · Floor @Model.Room.Floor · @Model.Room.Capacity seats</p>
-    <p><strong>Subject:</strong> @Model.StudySession.Subject</p>
-    <p><strong>Topic:</strong> @Model.StudySession.Title</p>
-    <p><strong>Date:</strong> @Model.StartTime.ToString("yyyy-MM-dd")</p>
-    <p><strong>Time:</strong> @Model.StartTime.ToString("HH:mm") - @Model.EndTime.ToString("HH:mm") (@TimeZoneInfo.Local.Id)</p>
+<div class="summary">
+    <div><span>Room</span>@Model.Room.Name · Floor @Model.Room.Floor · @Model.Room.Capacity seats</div>
+    <div><span>Subject</span>@Model.StudySession.Subject</div>
+    <div><span>Topic</span>@Model.StudySession.Title</div>
+    <div><span>Date</span>@Model.StartTime.ToString("dddd d MMMM yyyy")</div>
+    <div><span>Time</span>@Model.StartTime.ToString("HH:mm")–@Model.EndTime.ToString("HH:mm") (@TimeZoneInfo.Local.Id)</div>
 </div>
