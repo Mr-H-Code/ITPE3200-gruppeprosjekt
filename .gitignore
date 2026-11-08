@@ -486,6 +486,6 @@ $RECYCLE.BIN/
 **/obj/
 *.db
 *.db-shm
-*.db-wal'
+*.db-wal
 
 Logs/

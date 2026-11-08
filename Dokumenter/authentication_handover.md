@@ -116,11 +116,15 @@ The two environment settings avoid local Linux file-watcher exhaustion; they do 
 
 ## Subapp 2: JWT configuration (first step)
 
-### Automated local setup (Windows)
+### Automated local setup (Windows, macOS, Linux)
 
 Install Python 3.10 or newer and the .NET 10 SDK, then open a terminal at the repository root.
-If GNU Make is installed, run `make setup` once, then `make run`.
-Windows does not include Make by default; the equivalent commands are:
+With GNU Make and Node.js/npm installed, `make setup` sets up both the API and
+React frontend; `make run` starts both. To use only the backend, run
+`make setup-backend` once, then `make run-backend`. See
+[`spa_make_workflow.md`](spa_make_workflow.md) for frontend tests, cleanup, ports,
+and commands from `spa/`.
+Windows does not include Make by default; the direct backend-only commands are:
 
 ```powershell
 python spa\backend\local.py --setup
@@ -143,7 +147,8 @@ If the port is occupied, stop the existing server or pass `--port 5081` to
 either Python command. No third-party Python packages are required.
 For HTTP testing, use the same port in `api.http`,
 log in with the printed credentials, and copy the response token into `@token`.
-There is no React UI or interactive Swagger UI yet; `/openapi/v1.json` is JSON.
+The React UI is available at `http://localhost:5173` when started with the new
+combined Make command. There is no interactive Swagger UI; `/openapi/v1.json` is JSON.
 
 ### Manual configuration
 
