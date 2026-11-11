@@ -6,17 +6,9 @@ namespace ITPE3200.UnitTests.Sessions;
 public sealed class StudySessionValidationTests
 {
     [Fact]
-    public void Valid_study_session_has_no_validation_errors()
+    public void Valid_session_has_no_validation_errors()
     {
-        var session = new StudySession
-        {
-            Title = "Matteøving",
-            Subject = "Matematikk",
-            StartTime = new DateTime(2030, 5, 10, 10, 0, 0),
-            EndTime = new DateTime(2030, 5, 10, 12, 0, 0)
-        };
-
-        Assert.Empty(Validate(session));
+        Assert.Empty(Validate(CreateValidSession()));
     }
 
     [Theory]
@@ -27,9 +19,7 @@ public sealed class StudySessionValidationTests
         var session = CreateValidSession();
         session.Title = title!;
 
-        var errors = Validate(session);
-
-        Assert.Contains(errors, error =>
+        Assert.Contains(Validate(session), error =>
             error.MemberNames.Contains(nameof(StudySession.Title)));
     }
 
@@ -41,9 +31,7 @@ public sealed class StudySessionValidationTests
         var session = CreateValidSession();
         session.Subject = subject!;
 
-        var errors = Validate(session);
-
-        Assert.Contains(errors, error =>
+        Assert.Contains(Validate(session), error =>
             error.MemberNames.Contains(nameof(StudySession.Subject)));
     }
 
@@ -51,12 +39,19 @@ public sealed class StudySessionValidationTests
     public void Title_cannot_be_longer_than_100_characters()
     {
         var session = CreateValidSession();
-        session.Title = new string('A', 101);
+        session.Title = new string('T', 101);
 
-        var errors = Validate(session);
-
-        Assert.Contains(errors, error =>
+        Assert.Contains(Validate(session), error =>
             error.MemberNames.Contains(nameof(StudySession.Title)));
+    }
+
+    [Fact]
+    public void Subject_accepts_100_characters()
+    {
+        var session = CreateValidSession();
+        session.Subject = new string('S', 100);
+
+        Assert.Empty(Validate(session));
     }
 
     private static StudySession CreateValidSession() => new()
@@ -70,11 +65,8 @@ public sealed class StudySessionValidationTests
     private static List<ValidationResult> Validate(StudySession session)
     {
         var errors = new List<ValidationResult>();
-
         Validator.TryValidateObject(
-            session,
-            new ValidationContext(session),
-            errors,
+            session, new ValidationContext(session), errors,
             validateAllProperties: true);
 
         return errors;
