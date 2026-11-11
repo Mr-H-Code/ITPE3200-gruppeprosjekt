@@ -25,8 +25,8 @@ function Students({ api }) {
       <a href={activation.activationUrl}>{activation.activationUrl}</a>
     </div>}
     <LoadState resource={students} />
-    <ul>{students.data?.map(student => <li key={student.userId}>
-      {student.email} · {student.suspended ? 'Suspended' : student.activated ? 'Active' : 'Pending activation'}
+    <ul className="student-list">{students.data?.map(student => <li key={student.userId}>
+      <span className={student.suspended ? 'tag full' : student.activated ? 'tag open' : 'tag'}>{student.suspended ? 'Suspended' : student.activated ? 'Active' : 'Pending'}</span> {student.email}
     </li>)}</ul>
   </div>;
 }

@@ -70,8 +70,14 @@ export default function App() {
   const pages = isAdmin ? ['Rooms', 'My bookings', 'Sessions', 'Admin'] : ['Rooms', 'My bookings', 'Sessions'];
   return <>
     <header className="site-header">
-      <div><span className="eyebrow">ITPE3200 · SUBAPP 2</span><h1>Study rooms</h1></div>
-      {session && !checking && <div className="account"><span>{session.user.email}</span><button onClick={() => endSession()}>Sign out</button></div>}
+      <div className="inner">
+        <h1>StudyRoom</h1>
+        {session && !checking && <div className="account">
+          <span>{session.user.email}</span>
+          <button onClick={() => endSession()}>Sign out</button>
+          <div className="avatar" aria-hidden="true">{session.user.email.charAt(0).toUpperCase()}</div>
+        </div>}
+      </div>
     </header>
     <main>
       {checking ? <p role="status">Restoring your session…</p> : activation ? <Activation api={api} activation={activation} onDone={finishActivation} /> : !session ?
@@ -85,6 +91,6 @@ export default function App() {
           {page === 'Admin' && isAdmin && <Admin api={api} />}
         </>}
     </main>
-    <footer>Study room booking · React test frontend</footer>
+    <footer>StudyRoom · book a room, study together.</footer>
   </>;
 }

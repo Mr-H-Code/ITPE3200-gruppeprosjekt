@@ -8,7 +8,7 @@ export function Sessions({ api }) {
   const [selected, setSelected] = useState(null);
   const sessions = useData(api, `/api/sessions?page=${page}&pageSize=50&${filters}`);
   return <section>
-    <div className="toolbar"><h2>Study sessions</h2><button className="secondary" onClick={sessions.reload}>Refresh sessions</button></div>
+    <div className="toolbar"><h2>Study groups</h2><button className="secondary" onClick={sessions.reload}>Refresh sessions</button></div>
     <div className="panel"><ActionForm onSubmit={values => { setFilters(query(values)); setPage(1); sessions.reload(); }}>
       <div className="form-grid">
         <label>Subject<input name="subject" maxLength={100} /></label>
@@ -22,11 +22,18 @@ export function Sessions({ api }) {
     </ActionForm></div>
     {selected && <SessionDetails key={selected} api={api} id={selected} onChanged={sessions.reload} onClose={() => setSelected(null)} />}
     <LoadState resource={sessions} />
-    <div className="cards">{sessions.data?.map(session => <article className="panel" key={session.id}>
-      <h3>{session.title}</h3><p>{session.subject} · {session.room.name}</p>
-      <p><SessionTime item={session} /></p>
-      <p>{session.memberCount}/{session.room.capacity} seats occupied · {session.isOwner ? 'Your session' : session.isMember ? 'Joined' : session.isFull ? 'Full' : 'Open'}</p>
-      <button onClick={() => setSelected(session.id)}>View session</button>
+    <div className="cards">{sessions.data?.map(session => <article className="panel room" key={session.id}>
+      <div className="tile group">{session.room.name}<small>{6 + session.timeSlot * 2}:00</small></div>
+      <div className="text">
+        <h3>{session.title}</h3>
+        <p><SessionTime item={session} /> · {session.memberCount}/{session.room.capacity} joined</p>
+        <div className="tags">
+          <span className="tag">{session.subject}</span>
+          {session.isOwner ? <span className="tag">Your group</span> : session.isMember ? <span className="tag open">Joined</span> :
+            session.isFull ? <span className="tag full">Full</span> : <span className="tag open">{session.room.capacity - session.memberCount} free</span>}
+        </div>
+      </div>
+      <button className="secondary" onClick={() => setSelected(session.id)}>View</button>
     </article>)}</div>
     {sessions.data && <Pager page={page} count={sessions.data.length} onChange={setPage} />}
   </section>;
@@ -62,17 +69,17 @@ function Chat({ api, id }) {
     <div className="toolbar"><h4>Session chat</h4><button className="secondary" onClick={messages.reload}>Refresh messages</button></div>
     <p className="muted">Messages refresh when you press Refresh messages.</p>
     <LoadState resource={messages} />
-    <ol className="messages">{messages.data?.map(message => <li key={message.id}>
-      <strong>{message.senderName}{message.isMine ? ' (you)' : ''}</strong>
+    <ol className="messages">{messages.data?.map(message => <li key={message.id} className={message.isMine ? 'mine' : undefined}>
+      <strong>{message.isMine ? 'You' : message.senderName}</strong>
       <time dateTime={message.createdAtUtc}>{new Date(message.createdAtUtc).toLocaleString()}</time>
       <p className="message-content">{message.content}</p>
       {message.isMine && <div className="toolbar">
-        <button className="secondary" onClick={() => setEditing(message)}>Edit message</button>
+        <button className="secondary" onClick={() => setEditing(message)}>Edit</button>
         <ActionForm onSubmit={async () => {
           await api(`/api/sessions/${id}/messages/${message.id}`, { method: 'DELETE' });
           if (editing?.id === message.id) setEditing(null);
           messages.reload();
-        }}><button className="danger" type="submit">Delete message</button></ActionForm>
+        }}><button className="danger" type="submit">Delete</button></ActionForm>
       </div>}
     </li>)}</ol>
     <div className="toolbar">
