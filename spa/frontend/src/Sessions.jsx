@@ -33,7 +33,7 @@ export function Sessions({ api }) {
             session.isFull ? <span className="tag full">Full</span> : <span className="tag open">{session.room.capacity - session.memberCount} free</span>}
         </div>
       </div>
-      <button className="secondary" onClick={() => setSelected(session.id)}>View</button>
+      <button onClick={() => setSelected(session.id)}>View</button>
     </article>)}</div>
     {sessions.data && <Pager page={page} count={sessions.data.length} onChange={setPage} />}
   </section>;

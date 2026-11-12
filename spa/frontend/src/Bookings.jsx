@@ -38,8 +38,8 @@ export function Rooms({ api, onBooked }) {
   const [selected, setSelected] = useState(null);
   const rooms = useData(api, path);
   return <section>
-    <h2>Find a quiet place</h2>
-    <p>Search by name, floor, seats, date and time. Green rooms are free to book.</p>
+    <h2>Find a room</h2>
+    <p>Search for a space, then choose a date and time to book it.</p>
     <div className="panel"><ActionForm onSubmit={values => {
       if (Boolean(values.date) !== Boolean(values.timeSlot)) throw new Error('Choose both a date and time slot, or leave both empty.');
       setPath(`/api/rooms/search?${query({ ...values, pageSize: 100 })}`);
@@ -62,8 +62,8 @@ export function Rooms({ api, onBooked }) {
     <LoadState resource={rooms} />
     <div className="cards">{rooms.data?.map(room => <article className="panel room" key={room.roomId}>
       <div className={room.isAvailable ? 'tile free' : 'tile busy'}>{room.name}<small>{room.isAvailable ? 'free' : 'taken'}</small></div>
-      <div className="text"><h3>Room {room.name}</h3><p>Floor {room.floor} · {room.capacity} seats</p></div>
-      {room.isAvailable && <button className="secondary" onClick={() => setSelected(room)}>Book</button>}
+      <div className="text"><p>Floor {room.floor} · {room.capacity} seats</p></div>
+      {room.isAvailable && <button onClick={() => setSelected(room)}>Book</button>}
     </article>)}</div>
     {rooms.data?.length === 100 && <p>Showing up to 100 rooms. Narrow your search to find a specific room.</p>}
   </section>;

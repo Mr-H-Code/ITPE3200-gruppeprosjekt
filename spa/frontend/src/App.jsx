@@ -91,6 +91,6 @@ export default function App() {
           {page === 'Admin' && isAdmin && <Admin api={api} />}
         </>}
     </main>
-    <footer>StudyRoom · book a room, study together.</footer>
+    <footer>StudyRoom</footer>
   </>;
 }
