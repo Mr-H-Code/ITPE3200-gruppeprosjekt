@@ -99,12 +99,12 @@ public sealed partial class BookingMvpTests
     }
 
     [Theory]
-    [InlineData("Date", "2000-01-01")]
+    [InlineData("Date", "2000-01-01", "The booking must start in the future.")]
     [InlineData("TimeSlot", "6")]
-    [InlineData("RoomId", "999999")]
+    [InlineData("RoomId", "999999", "Choose an enabled room that exists.")]
     [InlineData("Subject", "")]
     [InlineData("Topic", "")]
-    public async Task Invalid_update_is_rejected_without_changing_the_saved_booking(string field, string value)
+    public async Task Invalid_update_is_rejected_without_changing_the_saved_booking(string field, string value, string? modelError = null)
     {
         await using var factory = new SecurityWebApplicationFactory();
         using var client = await SignInAsync(factory);
@@ -112,7 +112,7 @@ public sealed partial class BookingMvpTests
         var id = await BookingIdAsync(factory);
         using var updated = await EditAsync(client, id, overrides: new() { [field] = value });
         Assert.Equal(HttpStatusCode.OK, updated.StatusCode);
-        Assert.Contains("validation-summary-errors", await updated.Content.ReadAsStringAsync());
+        AssertValidationError(await updated.Content.ReadAsStringAsync(), field, modelError);
         await AssertOriginalBookingAsync(factory, id);
     }
 
