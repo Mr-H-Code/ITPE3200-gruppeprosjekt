@@ -1,6 +1,6 @@
 using ITPE3200.Core.Bookings;
 
-namespace Subapp2.UnitTests.Bookings;
+namespace ITPE3200.UnitTests.Bookings;
 
 public sealed class BookingConflictTests
 {

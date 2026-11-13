@@ -11,9 +11,9 @@
     <Project Path="spa/backend/ITPE3200.Infrastructure/ITPE3200.Infrastructure.csproj" />
   </Folder>
   <Folder Name="/tests/">
-    <Project Path="tests/ITPE3200.AcceptanceTests/ITPE3200.AcceptanceTests.csproj" />
-    <Project Path="tests/ITPE3200.IntegrationTests/ITPE3200.IntegrationTests.csproj" />
-    <Project Path="tests/ITPE3200.UnitTests/ITPE3200.UnitTests.csproj" />
-    <Project Path="tests/subapp2testing/unit-test/Subapp2.UnitTests.csproj" />
+    <Project Path="tests/subapp1testing/ITPE3200.AcceptanceTests/Subapp1.AcceptanceTests.csproj" />
+    <Project Path="tests/subapp1testing/ITPE3200.IntegrationTests/Subapp1.IntegrationTests.csproj" />
+    <Project Path="tests/subapp1testing/ITPE3200.UnitTests/Subapp1.UnitTests.csproj" />
+    <Project Path="tests/subapp2testing/ITPE3200.UnitTests/Subapp2.UnitTests.csproj" />
   </Folder>
 </Solution>

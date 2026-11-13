@@ -1,6 +1,6 @@
 using ITPE3200.Core.Workflows;
 
-namespace Subapp2.UnitTests.Workflows;
+namespace ITPE3200.UnitTests.Workflows;
 
 public sealed class StudyRoomPolicyTests
 {

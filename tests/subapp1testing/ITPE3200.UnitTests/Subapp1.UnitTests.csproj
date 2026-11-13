@@ -19,8 +19,7 @@
   </ItemGroup>
 
   <ItemGroup>
-    <ProjectReference Include="..\..\mvc\ITPE3200.Web\ITPE3200.Web.csproj" />
-    <ProjectReference Include="..\..\mvc\ITPE3200.Core\ITPE3200.Core.csproj" />
+    <ProjectReference Include="..\..\..\mvc\ITPE3200.Core\ITPE3200.Core.csproj" />
   </ItemGroup>
 
 </Project>

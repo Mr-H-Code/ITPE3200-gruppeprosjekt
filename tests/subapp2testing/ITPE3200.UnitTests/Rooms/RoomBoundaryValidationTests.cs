@@ -1,7 +1,7 @@
 using System.ComponentModel.DataAnnotations;
 using ITPE3200.Core.Rooms;
 
-namespace Subapp2.UnitTests.Rooms;
+namespace ITPE3200.UnitTests.Rooms;
 
 public sealed class RoomBoundaryValidationTests
 {

@@ -1,7 +1,7 @@
 using System.ComponentModel.DataAnnotations;
 using ITPE3200.Core.Sessions;
 
-namespace Subapp2.UnitTests.Sessions;
+namespace ITPE3200.UnitTests.Sessions;
 
 public sealed class SessionMessageValidationTests
 {
