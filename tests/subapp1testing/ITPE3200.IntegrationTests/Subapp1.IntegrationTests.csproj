@@ -9,6 +9,7 @@
 
   <ItemGroup>
     <PackageReference Include="coverlet.collector" Version="6.0.4" />
+    <PackageReference Include="Microsoft.AspNetCore.Mvc.Testing" Version="10.0.12" />
     <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.14.1" />
     <PackageReference Include="xunit" Version="2.9.3" />
     <PackageReference Include="xunit.runner.visualstudio" Version="3.1.4" />
@@ -19,8 +20,9 @@
   </ItemGroup>
 
   <ItemGroup>
-    <ProjectReference Include="..\..\mvc\ITPE3200.Web\ITPE3200.Web.csproj" />
-    <ProjectReference Include="..\..\mvc\ITPE3200.Core\ITPE3200.Core.csproj" />
+    <ProjectReference Include="..\..\..\mvc\ITPE3200.Web\ITPE3200.Web.csproj" />
+    <ProjectReference Include="..\..\..\mvc\ITPE3200.Core\ITPE3200.Core.csproj" />
+    <ProjectReference Include="..\..\..\mvc\ITPE3200.Infrastructure\ITPE3200.Infrastructure.csproj" />
   </ItemGroup>
 
 </Project>

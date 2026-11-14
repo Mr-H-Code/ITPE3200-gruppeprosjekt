@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Net;
+using System.Text.RegularExpressions;
 using ITPE3200.Core.Bookings;
 using ITPE3200.Core.Rooms;
 using ITPE3200.Infrastructure.Data;
@@ -23,8 +24,8 @@ public sealed partial class BookingMvpTests
         await using var factory = new SecurityWebApplicationFactory();
         using var client = await SignInAsync(factory);
         var html = await client.GetStringAsync("/dashboard");
-        Assert.Contains("<h3>A101</h3>", html);
-        Assert.Contains("<h3>D405</h3>", html);
+        Assert.Contains("<b>A101</b>", html);
+        Assert.Contains("<b>D405</b>", html);
         using var scope = factory.Services.CreateScope();
         var rooms = await scope.ServiceProvider.GetRequiredService<ApplicationDbContext>().Rooms.ToListAsync();
         Assert.Equal(20, rooms.Count);
@@ -89,8 +90,8 @@ public sealed partial class BookingMvpTests
         var details = await client.GetStringAsync(response.Headers.Location!);
         Assert.Contains("A101", details);
         Assert.Contains("Exam preparation", details);
-        Assert.Contains("08:00 - 10:00", details);
-        Assert.Contains(FutureDate.ToString("yyyy-MM-dd"), details);
+        Assert.Contains("08:00–10:00", details);
+        Assert.Contains(FutureDate.ToString("dddd d MMMM yyyy"), details);
         Assert.Contains("Exam preparation", await client.GetStringAsync("/StudyRooms/MyBookings"));
     }
 
@@ -150,24 +151,37 @@ public sealed partial class BookingMvpTests
 
     [Theory]
     [InlineData("RoomId", "0")]
-    [InlineData("RoomId", "999999")]
+    [InlineData("RoomId", "999999", "Choose an enabled room that exists.")]
     [InlineData("Date", "")]
     [InlineData("Date", "not-a-date")]
-    [InlineData("Date", "2000-01-01")]
+    [InlineData("Date", "2000-01-01", "The booking must start in the future.")]
     [InlineData("TimeSlot", "")]
     [InlineData("TimeSlot", "6")]
     [InlineData("TimeSlot", "not-a-slot")]
     [InlineData("Subject", "")]
     [InlineData("Subject", "   ")]
     [InlineData("Topic", "")]
-    public async Task Invalid_input_creates_no_booking_or_session(string field, string value)
+    public async Task Invalid_input_creates_no_booking_or_session(string field, string value, string? modelError = null)
     {
         await using var factory = new SecurityWebApplicationFactory();
         using var client = await SignInAsync(factory);
         using var response = await BookAsync(client, overrides: new() { [field] = value });
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        Assert.Contains("validation-summary-errors", await response.Content.ReadAsStringAsync());
+        AssertValidationError(await response.Content.ReadAsStringAsync(), field, modelError);
         await AssertCountsAsync(factory, 0);
+    }
+
+    private static void AssertValidationError(string html, string field, string? modelError)
+    {
+        if (modelError is not null)
+        {
+            Assert.Contains(modelError, html);
+            return;
+        }
+
+        Assert.Matches(
+            $"""<span\b(?=[^>]*\bdata-valmsg-for="{Regex.Escape(field)}")(?=[^>]*\bclass="[^"]*\bfield-validation-error\b)[^>]*>\s*\S""",
+            html);
     }
 
     [Fact]
@@ -207,7 +221,7 @@ public sealed partial class BookingMvpTests
             (await db.Rooms.SingleAsync(room => room.Name == "A101")).IsAvailable = false;
             await db.SaveChangesAsync();
         }
-        Assert.DoesNotContain("<h3>A101</h3>", await client.GetStringAsync("/dashboard"));
+        Assert.DoesNotContain("<b>A101</b>", await client.GetStringAsync("/dashboard"));
         Assert.DoesNotContain(">A101</option>", await client.GetStringAsync("/StudyRooms/Booking"));
         using var response = await BookAsync(client);
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
