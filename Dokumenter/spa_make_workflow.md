@@ -84,7 +84,12 @@ Add `-C ..` after `make` for each command below when working from `spa/`.
 | `make run` | Run backend and frontend together; Ctrl+C stops both. |
 | `make run-backend` | Run only the backend, using the existing helper/database. |
 | `make run-frontend` | Run only Vite; start your backend separately. |
-| `make test` | Run frontend unit tests, build the React app, and run Python tooling tests. |
+| `make test` | Run the SPA checks, then all MVC unit, integration, and Playwright browser tests. |
+| `make test-spa` | Run frontend unit tests/build, Python tooling tests, and Subapp 2 backend unit tests. |
+| `make test-spa-unit` | Run only `tests/subapp2testing/ITPE3200.UnitTests/Subapp2.UnitTests.csproj`. |
+| `make setup-mvc-browser` | Build the MVC browser-test project and install its matching Chromium browser using Node.js. |
+| `make test-mvc` | Run MVC unit, integration, and browser tests sequentially. |
+| `make test-mvc-browser` | Run only the five MVC Playwright browser tests. |
 | `make test-frontend` | Run frontend unit tests only; no live API/database required. |
 | `make test-tools` | Test command construction, cleanup, and process supervision. |
 | `make build` | Produce `spa/frontend/dist` with Vite. |
@@ -99,9 +104,20 @@ conflict errors, network failures, cancellation, filters, and saved-session beha
 The Python tests cover Windows npm command resolution, paths containing spaces,
 port/address configuration, cleanup scope, and both shutdown strategies.
 
-`make test` does **not** run the existing MVC tests under `tests/`, and these are
-not browser/component or live API tests. Building the app verifies JSX/CSS/module
-compilation in addition to the unit tests. It does not prove the UI visually.
+The direct `python spa/local.py test` command covers the SPA frontend helper
+tests, build, and tooling tests. `make test-spa` additionally runs the backend
+unit tests under `tests/subapp2testing/`. Building verifies JSX/CSS/module
+compilation; these SPA checks do not exercise components, browsers, or a live API.
+
+`make test` also runs all three MVC test projects under `tests/subapp1testing/`. Before the first
+run, use `make setup-mvc-browser` to install the matching Chromium browser. On a
+supported Linux distribution, `make setup-mvc-browser PLAYWRIGHT_INSTALL_ARGS="--with-deps chromium"`
+also installs browser system libraries and may require administrator access.
+The MVC projects run sequentially even with `make -j test`. A failed SPA check or
+MVC project stops the aggregate command with an error. `make setup` still
+prepares the SPA apps; Chromium installation is the separate target above.
+See [`../tests/subapp1testing/ITPE3200.AcceptanceTests/README.md`](../tests/subapp1testing/ITPE3200.AcceptanceTests/README.md)
+for the browser-test scope and failure artifacts.
 
 ## Clean means all generated frontend files
 
@@ -126,7 +142,7 @@ To reinstall everything needed by the frontend after clean:
 
 ```text
 make setup-frontend
-make test
+make test-spa
 make run
 ```
 

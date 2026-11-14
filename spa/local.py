@@ -261,7 +261,10 @@ def main() -> None:
         print("From the repository root: make <command>. From spa/: make -C .. <command>.")
         print("setup: install frontend and prepare backend for MANUAL admin setup; run: start both; clean: remove generated frontend files.")
         print("reset: DELETE the local test database; clean-run: DELETE local data, clean, set up, then start both.")
-        print("test: frontend tests + build + tooling tests; test-frontend: frontend tests; test-tools: Python tooling tests.")
+        print("make test: SPA checks + all MVC tests; make test-spa: frontend tests + build + tooling tests + SPA backend unit tests.")
+        print("make test-spa-unit: only the SPA backend unit tests under tests/subapp2testing.")
+        print("make setup-mvc-browser: build browser tests + install Chromium; make test-mvc: all MVC tests; make test-mvc-browser: browser tests only.")
+        print("test-frontend: frontend tests; test-tools: Python tooling tests. Direct local.py test runs only the SPA checks.")
         print("Also: setup-backend, setup-frontend, run-backend, run-frontend, build.")
         print("Optional: API_PORT=5081 FRONTEND_PORT=5174. Prerequisites: GNU Make, Python 3.10+, .NET 10 SDK, Node.js + npm.")
         return

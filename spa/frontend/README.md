@@ -7,11 +7,14 @@ and CSS; there is no router, state library, or component framework to learn firs
 ## Start the frontend
 
 The root Makefile can now set up and run both apps. From `spa/`, use
-`make -C .. setup`, then `make -C .. run`. Use `make -C .. test` for the frontend
-tests/build and tooling tests, or `make -C .. clean` to remove all generated
+`make -C .. setup`, then `make -C .. run`. Use `make -C .. test-spa` for the frontend
+tests/build, tooling tests, and SPA backend unit tests, or `make -C .. clean` to remove all generated
 frontend dependencies/output. See
 [`../../Dokumenter/spa_make_workflow.md`](../../Dokumenter/spa_make_workflow.md)
 for cross-platform prerequisites, individual targets, and cleanup details.
+
+`make -C .. test` also runs the MVC unit, integration, and Playwright browser
+tests. Run `make -C .. setup-mvc-browser` once to install their Chromium browser.
 
 To start with empty local data and reinstall/rebuild both apps, stop any running
 instance with Ctrl+C, then use `make -C .. clean-run` from `spa/`. This deletes the

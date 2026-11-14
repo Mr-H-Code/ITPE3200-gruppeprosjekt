@@ -109,7 +109,7 @@ The six-step replay bundle is in `Dokumenter/mvc-auth-steps/`. Its commands appl
 Run the integration suite from `mvc/`:
 
 ```bash
-DOTNET_USE_POLLING_FILE_WATCHER=1 DOTNET_HOSTBUILDER__RELOADCONFIGONCHANGE=false dotnet test ../tests/ITPE3200.IntegrationTests/ITPE3200.IntegrationTests.csproj -m:1 -nr:false
+DOTNET_USE_POLLING_FILE_WATCHER=1 DOTNET_HOSTBUILDER__RELOADCONFIGONCHANGE=false dotnet test ../tests/subapp1testing/ITPE3200.IntegrationTests/Subapp1.IntegrationTests.csproj -m:1 -nr:false
 ```
 
 The two environment settings avoid local Linux file-watcher exhaustion; they do not change the application security policy. Unit and acceptance test projects remain separate from these integration tests.

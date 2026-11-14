@@ -2,5 +2,5 @@
   <Project Path="ITPE3200.Core/ITPE3200.Core.csproj" />
   <Project Path="ITPE3200.Infrastructure/ITPE3200.Infrastructure.csproj" />
   <Project Path="ITPE3200.Api/ITPE3200.Api.csproj" />
-  <Project Path="ITPE3200.Api.Tests/ITPE3200.Api.Tests.csproj" />
+  <Project Path="../../tests/subapp2testing/ITPE3200.UnitTests/Subapp2.UnitTests.csproj" />
 </Solution>
