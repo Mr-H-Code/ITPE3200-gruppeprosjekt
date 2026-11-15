@@ -144,8 +144,13 @@ public sealed class StudyRoomsController(
     [HttpGet]
     public async Task<IActionResult> Sessions(CancellationToken cancellationToken)
     {
+        var groups = await sessions.GetOpenUpcoming();
+        if (groups is null)
+            return StatusCode(StatusCodes.Status503ServiceUnavailable,
+                "Open study groups could not be loaded. Please try again shortly.");
+
         ViewBag.UserId = users.GetUserId(User);
-        return View((await sessions.GetOpenUpcoming())?.ToList() ?? []);
+        return View(groups.ToList());
     }
 
     [HttpGet]

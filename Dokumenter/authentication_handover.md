@@ -87,6 +87,7 @@ Hvilken SQLite-fil som brukes, styres av `ConnectionStrings:DefaultConnection` i
 
 - **Groups** in the main menu contains two tabs: **Open groups** and **My groups**.
 - **Open groups** lists open study sessions that have not ended.
+- If a group list cannot be loaded, the app returns HTTP 503 with a retry message instead of showing an empty list. Database details remain in the server logs.
 - **My groups** lists sessions you own or have joined, including private and ended sessions, with links back to their chats.
 - **My bookings** remains the place to manage bookings you created.
 - Editing a booking requires a room with enough seats for the owner and all existing participants. A rejected edit leaves the booking and membership unchanged.

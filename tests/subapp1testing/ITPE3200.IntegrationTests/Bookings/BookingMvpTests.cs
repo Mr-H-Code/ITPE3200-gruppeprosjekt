@@ -169,6 +169,40 @@ public sealed partial class BookingMvpTests
     }
 
     [Theory]
+    [InlineData("/StudyRooms/Sessions", "Open study groups could not be loaded. Please try again shortly.")]
+    [InlineData("/StudyRooms/MyGroups", "Your study groups could not be loaded. Please try again shortly.")]
+    public async Task Group_lookup_failure_returns_an_error_instead_of_an_empty_list(string path, string message)
+    {
+        await using var factory = new SecurityWebApplicationFactory();
+        using var client = await SignInAsync(factory);
+        using (var scope = factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+            // Break only the isolated in-memory test database, leaving authentication available.
+            await db.Database.ExecuteSqlRawAsync("DROP TABLE SessionParticipants");
+        }
+
+        using var response = await client.GetAsync(path);
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, response.StatusCode);
+        var content = await response.Content.ReadAsStringAsync();
+        Assert.Contains(message, content);
+        Assert.DoesNotContain("No open study sessions yet.", content);
+        Assert.DoesNotContain("You haven", content);
+        Assert.DoesNotContain("SQLite", content);
+        Assert.DoesNotContain("SessionParticipants", content);
+    }
+
+    [Fact]
+    public async Task Open_groups_with_no_sessions_returns_the_normal_empty_state()
+    {
+        await using var factory = new SecurityWebApplicationFactory();
+        using var client = await SignInAsync(factory);
+        using var response = await client.GetAsync("/StudyRooms/Sessions");
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Contains("No open study sessions yet.", await response.Content.ReadAsStringAsync());
+    }
+
+    [Theory]
     [InlineData("/StudyRooms/Sessions", "Open groups", "My groups")]
     [InlineData("/StudyRooms/MyGroups", "My groups", "Open groups")]
     public async Task Group_navigation_uses_tabs_under_a_single_main_menu_entry(
