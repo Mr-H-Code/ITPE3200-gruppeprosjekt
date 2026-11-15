@@ -16,6 +16,11 @@
     </div>
 </nav>
 
+@if (TempData["JoinError"] is string joinError)
+{
+    <div class="alert alert-warning" role="alert">@joinError</div>
+}
+
 @if (!Model.Any())
 {
     <div class="card">

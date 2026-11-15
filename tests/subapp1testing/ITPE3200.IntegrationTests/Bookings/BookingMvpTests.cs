@@ -189,6 +189,82 @@ public sealed partial class BookingMvpTests
     }
 
     [Theory]
+    [InlineData("full", "This study session is full. Choose another group.")]
+    [InlineData("private", "This study session is no longer open for participants. Choose another group.")]
+    [InlineData("ended", "This study session is no longer open for participants. Choose another group.")]
+    public async Task Join_from_a_stale_group_list_returns_to_groups_with_a_one_time_warning(
+        string state, string warning)
+    {
+        await using var factory = new SecurityWebApplicationFactory();
+        using var owner = await SignInAsync(factory);
+        using var created = await BookAsync(owner, overrides: new() { ["AllowParticipants"] = "true" });
+        Assert.Equal(HttpStatusCode.Redirect, created.StatusCode);
+        using var visitor = await SignInAsync(factory, "joining@example.test");
+        var listing = await visitor.GetStringAsync("/StudyRooms/Sessions");
+        int sessionId;
+        using (var scope = factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+            var session = await db.StudySessions.Include(session => session.Room).SingleAsync();
+            sessionId = session.StudySessionId;
+            if (state == "full")
+                session.Room.Capacity = 1;
+            else if (state == "private")
+                session.AllowParticipants = 0;
+            else
+            {
+                session.StartTime = DateTime.Now.AddHours(-2);
+                session.EndTime = DateTime.Now.AddHours(-1);
+            }
+            await db.SaveChangesAsync();
+        }
+
+        using var response = await visitor.PostAsync($"/StudyRooms/Join/{sessionId}",
+            new FormUrlEncodedContent(new Dictionary<string, string>
+            {
+                ["__RequestVerificationToken"] = ReadAntiforgeryToken(listing)
+            }));
+        Assert.Equal(HttpStatusCode.Redirect, response.StatusCode);
+        Assert.Equal("/StudyRooms/Sessions", response.Headers.Location!.OriginalString);
+        var updatedListing = await visitor.GetStringAsync(response.Headers.Location);
+        Assert.Contains(warning, updatedListing);
+        Assert.Contains("role=\"alert\"", updatedListing);
+        Assert.DoesNotContain(warning, await visitor.GetStringAsync("/StudyRooms/Sessions"));
+        using var verifyScope = factory.Services.CreateScope();
+        Assert.Empty(await verifyScope.ServiceProvider.GetRequiredService<ApplicationDbContext>()
+            .SessionParticipants.ToListAsync());
+    }
+
+    [Fact]
+    public async Task Joining_an_open_group_and_joining_again_open_chat_without_duplicate_membership()
+    {
+        await using var factory = new SecurityWebApplicationFactory();
+        using var owner = await SignInAsync(factory);
+        using var created = await BookAsync(owner, overrides: new() { ["AllowParticipants"] = "true" });
+        Assert.Equal(HttpStatusCode.Redirect, created.StatusCode);
+        using var visitor = await SignInAsync(factory, "joining@example.test");
+        var listing = await visitor.GetStringAsync("/StudyRooms/Sessions");
+        int sessionId;
+        using (var scope = factory.Services.CreateScope())
+            sessionId = (await scope.ServiceProvider.GetRequiredService<ApplicationDbContext>()
+                .StudySessions.SingleAsync()).StudySessionId;
+        for (var attempt = 0; attempt < 2; attempt++)
+        {
+            using var response = await visitor.PostAsync($"/StudyRooms/Join/{sessionId}",
+                new FormUrlEncodedContent(new Dictionary<string, string>
+                {
+                    ["__RequestVerificationToken"] = ReadAntiforgeryToken(listing)
+                }));
+            Assert.Equal(HttpStatusCode.Redirect, response.StatusCode);
+            Assert.Equal($"/StudyRooms/Chat/{sessionId}", response.Headers.Location!.OriginalString);
+            Assert.Contains("Exam preparation", await visitor.GetStringAsync(response.Headers.Location));
+        }
+        using var verifyScope = factory.Services.CreateScope();
+        Assert.Single(await verifyScope.ServiceProvider.GetRequiredService<ApplicationDbContext>()
+            .SessionParticipants.ToListAsync());
+    }
+
+    [Theory]
     [InlineData("/StudyRooms/Sessions", false)]
     [InlineData("/StudyRooms/MyGroups", true)]
     public async Task Group_cards_show_full_dates_and_mark_only_sessions_that_are_ongoing(
