@@ -10,11 +10,11 @@
         <p class="lead">
             @if (count == 0)
             {
-                <text>No rooms are available right now.</text>
+                <text>No rooms are enabled for booking.</text>
             }
             else
             {
-                <text>@count @(count == 1 ? "room is" : "rooms are") available. Pick one, or join a group that's already going.</text>
+                <text>@count @(count == 1 ? "room is" : "rooms are") enabled for booking. Availability for your chosen date and time is checked when you save. Pick one, or join an open group.</text>
             }
         </p>
     </div>
@@ -36,7 +36,7 @@ else
             <div class="room">
                 <div class="tile free">
                     <b>@room.Name</b>
-                    <span>Free</span>
+                    <span>Bookable</span>
                 </div>
 
                 <div class="text">

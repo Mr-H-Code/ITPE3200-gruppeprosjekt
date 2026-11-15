@@ -36,6 +36,26 @@ public sealed partial class BookingMvpTests
     }
 
     [Fact]
+    public async Task Dashboard_lists_booked_rooms_as_bookable_without_claiming_they_are_free()
+    {
+        await using var factory = new SecurityWebApplicationFactory();
+        using var client = await SignInAsync(factory);
+        using var created = await BookAsync(client);
+        Assert.Equal(HttpStatusCode.Redirect, created.StatusCode);
+
+        var html = await client.GetStringAsync("/dashboard");
+        Assert.Contains("<b>A101</b>", html);
+        Assert.Contains("<span>Bookable</span>", html);
+        Assert.DoesNotContain("<span>Free</span>", html);
+        Assert.Contains("Availability for your chosen date and time is checked when you save.", html);
+
+        using var conflicting = await BookAsync(client);
+        Assert.Equal(HttpStatusCode.OK, conflicting.StatusCode);
+        Assert.Contains("already booked", await conflicting.Content.ReadAsStringAsync());
+        await AssertCountsAsync(factory, 1);
+    }
+
+    [Fact]
     public async Task Restart_preserves_rooms_and_bookings_and_restores_only_missing_seed_rooms()
     {
         using var file = new TempDatabase();
