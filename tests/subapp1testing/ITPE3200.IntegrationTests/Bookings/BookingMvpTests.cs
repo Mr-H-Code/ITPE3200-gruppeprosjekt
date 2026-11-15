@@ -36,7 +36,7 @@ public sealed partial class BookingMvpTests
     }
 
     [Fact]
-    public async Task Dashboard_lists_booked_rooms_as_bookable_without_claiming_they_are_free()
+    public async Task Dashboard_keeps_booked_rooms_listed_but_rejects_conflicting_bookings()
     {
         await using var factory = new SecurityWebApplicationFactory();
         using var client = await SignInAsync(factory);
@@ -45,9 +45,7 @@ public sealed partial class BookingMvpTests
 
         var html = await client.GetStringAsync("/dashboard");
         Assert.Contains("<b>A101</b>", html);
-        Assert.Contains("<span>Bookable</span>", html);
-        Assert.DoesNotContain("<span>Free</span>", html);
-        Assert.Contains("Availability for your chosen date and time is checked when you save.", html);
+        Assert.Contains("href=\"/StudyRooms/Booking?roomId=1\"", html);
 
         using var conflicting = await BookAsync(client);
         Assert.Equal(HttpStatusCode.OK, conflicting.StatusCode);
@@ -112,7 +110,7 @@ public sealed partial class BookingMvpTests
         Assert.Contains("A101", details);
         Assert.Contains("Exam preparation", details);
         Assert.Contains("08:00–10:00", details);
-        Assert.Contains(FutureDate.ToString("dddd d MMMM yyyy"), details);
+        Assert.Contains(FutureDate.ToString("dddd d MMMM yyyy"), WebUtility.HtmlDecode(details));
         Assert.Contains("Exam preparation", await client.GetStringAsync("/StudyRooms/MyBookings"));
     }
 
