@@ -80,6 +80,9 @@ public sealed class StudyRoomsController(
                 await BookingFailureAsync(input, "The booking must start in the future.", cancellationToken),
             BookingSaveStatus.RoomUnavailable =>
                 await BookingFailureAsync(input, "Choose an enabled room that exists.", cancellationToken),
+            BookingSaveStatus.RoomTooSmall =>
+                await BookingFailureAsync(input,
+                    "Choose a room with enough seats for all group members, including you.", cancellationToken),
             BookingSaveStatus.Conflict =>
                 await BookingFailureAsync(input,
                     "This room is already booked for that time. Choose another room or time.", cancellationToken),

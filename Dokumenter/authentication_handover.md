@@ -89,6 +89,7 @@ Hvilken SQLite-fil som brukes, styres av `ConnectionStrings:DefaultConnection` i
 - **Open groups** lists open study sessions that have not ended.
 - **My groups** lists sessions you own or have joined, including private and ended sessions, with links back to their chats.
 - **My bookings** remains the place to manage bookings you created.
+- Editing a booking requires a room with enough seats for the owner and all existing participants. A rejected edit leaves the booking and membership unchanged.
 
 ## MVC authentication additions
 

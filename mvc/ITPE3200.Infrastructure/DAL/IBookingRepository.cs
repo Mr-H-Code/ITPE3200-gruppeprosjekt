@@ -2,7 +2,7 @@ using ITPE3200.Core.Bookings;
 
 namespace ITPE3200.Infrastructure.Data;
 
-public enum BookingSaveStatus { Saved, NotFound, InThePast, RoomUnavailable, Conflict, Failed }
+public enum BookingSaveStatus { Saved, NotFound, InThePast, RoomUnavailable, Conflict, RoomTooSmall, Failed }
 
 public sealed record BookingSaveResult(BookingSaveStatus Status, Booking? Booking = null);
 
@@ -18,7 +18,7 @@ public interface IBookingRepository
     Task<bool> Update(Booking booking);
     Task<bool> Delete(int id);
 
-    // Business rules (future start, enabled room, no overlap) run in one transaction.
+    // Business rules (future start, enabled room, capacity on edit, no overlap) run in one transaction.
     Task<BookingSaveResult> SaveOwned(Booking booking, string userId, int? id);
     Task<BookingDeleteStatus> DeleteOwned(string userId, int id);
 }
