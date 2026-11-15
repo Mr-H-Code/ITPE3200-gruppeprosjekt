@@ -67,6 +67,7 @@ public class BookingRepository : IBookingRepository
         try
         {
             return await WithRelations().AsNoTracking()
+                .Include(b => b.StudySession).ThenInclude(s => s.Participants)
                 .SingleOrDefaultAsync(b => b.BookingId == id && b.UserId == userId);
         }
         catch (Exception e)

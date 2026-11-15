@@ -351,22 +351,48 @@ public sealed partial class BookingMvpTests
         await AssertCountsAsync(factory, 1);
     }
 
-    [Fact]
-    public async Task Get_delete_is_read_only_and_post_deletes_both_rows_and_frees_the_slot()
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    [InlineData(2)]
+    public async Task Get_delete_is_read_only_and_post_deletes_both_rows_and_frees_the_slot(int participantCount)
     {
         await using var factory = new SecurityWebApplicationFactory();
         using var client = await SignInAsync(factory);
         using var created = await BookAsync(client);
         int id;
         using (var scope = factory.Services.CreateScope())
-            id = (await scope.ServiceProvider.GetRequiredService<ApplicationDbContext>().Bookings.SingleAsync()).BookingId;
+        {
+            var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+            var booking = await db.Bookings.SingleAsync();
+            id = booking.BookingId;
+            for (var index = 0; index < participantCount; index++)
+            {
+                db.SessionParticipants.Add(new SessionParticipant
+                {
+                    StudySessionId = booking.StudySessionId,
+                    UserId = $"participant-{index}"
+                });
+            }
+            await db.SaveChangesAsync();
+        }
         var html = await client.GetStringAsync($"/StudyRooms/Delete/{id}");
         Assert.Contains("Exam preparation", html);
+        if (participantCount == 0)
+            Assert.DoesNotContain("will lose their spot", html);
+        else
+            Assert.Contains($"{participantCount} other {(participantCount == 1 ? "student has" : "students have")} joined and will lose their spot.", html);
         await AssertCountsAsync(factory, 1);
+        using (var scope = factory.Services.CreateScope())
+            Assert.Equal(participantCount, await scope.ServiceProvider.GetRequiredService<ApplicationDbContext>()
+                .SessionParticipants.CountAsync());
         using var deleted = await client.PostAsync($"/StudyRooms/Delete/{id}", new FormUrlEncodedContent(
             new Dictionary<string, string> { ["__RequestVerificationToken"] = ReadAntiforgeryToken(html) }));
         Assert.Equal(HttpStatusCode.Redirect, deleted.StatusCode);
         await AssertCountsAsync(factory, 0);
+        using (var scope = factory.Services.CreateScope())
+            Assert.Empty(await scope.ServiceProvider.GetRequiredService<ApplicationDbContext>()
+                .SessionParticipants.ToListAsync());
         Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync($"/StudyRooms/Details/{id}")).StatusCode);
         using var replacement = await BookAsync(client);
         Assert.Equal(HttpStatusCode.Redirect, replacement.StatusCode);
