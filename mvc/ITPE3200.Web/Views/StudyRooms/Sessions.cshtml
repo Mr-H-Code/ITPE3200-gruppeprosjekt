@@ -3,6 +3,7 @@
     var myGroups = ViewData["MyGroups"] is true;
     ViewData["Title"] = myGroups ? "My groups" : "Groups";
     var userId = (string)ViewBag.UserId;
+    var now = DateTime.Now;
 }
 
 <h1>@(myGroups ? "My study groups" : "Open study groups")</h1>
@@ -33,7 +34,7 @@ else
         var members = 1 + session.Participants.Count;
         var isMember = session.CreatedByUserId == userId || session.Participants.Any(p => p.UserId == userId);
         var isFull = members >= session.Room.Capacity;
-        var isToday = session.StartTime.Date == DateTime.Today;
+        var isToday = session.StartTime.Date == now.Date;
 
         <div class="room" style="margin-bottom:14px">
             <div class="tile group">
@@ -43,11 +44,15 @@ else
 
             <div class="text">
                 <span class="tag">@session.Subject</span>
+                @if (session.StartTime <= now && session.EndTime > now)
+                {
+                    <span class="tag open">Ongoing</span>
+                }
                 @if (myGroups)
                 {
                     <span class="tag">@(session.CreatedByUserId == userId ? "Owner" : "Participant")</span>
                     <span class="tag">@(session.AllowParticipants > 0 ? "Open" : "Private")</span>
-                    @if (session.EndTime <= DateTime.Now)
+                    @if (session.EndTime <= now)
                     {
                         <span class="tag">Ended</span>
                     }
@@ -61,7 +66,7 @@ else
                     <span class="tag full">Full</span>
                 }
                 <div class="title" style="margin-top:4px">@session.Title</div>
-                <div class="info">@session.Room.Name · @session.StartTime.ToString("HH:mm")–@session.EndTime.ToString("HH:mm") · @members of @session.Room.Capacity joined</div>
+                <div class="info">@session.Room.Name · @session.StartTime.ToString("ddd d MMM yyyy") · @session.StartTime.ToString("HH:mm")–@session.EndTime.ToString("HH:mm") · @members of @session.Room.Capacity joined</div>
             </div>
 
             @if (isMember)

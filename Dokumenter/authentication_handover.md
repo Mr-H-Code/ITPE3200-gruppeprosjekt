@@ -85,9 +85,9 @@ Hvilken SQLite-fil som brukes, styres av `ConnectionStrings:DefaultConnection` i
 
 ## Finding your study groups
 
-- **Rooms** lists enabled rooms as **Bookable**, not as free at a particular time. Availability for the selected date and time is checked when saving a booking.
 - **Groups** in the main menu contains two tabs: **Open groups** and **My groups**.
 - **Open groups** lists open study sessions that have not ended.
+- Group cards show the full date (weekday, day, month and year) and time. **Ongoing** marks sessions that have started but not ended, as of the page load.
 - If a group list cannot be loaded, the app returns HTTP 503 with a retry message instead of showing an empty list. Database details remain in the server logs.
 - **My groups** lists sessions you own or have joined, including private and ended sessions, with links back to their chats.
 - **My bookings** remains the place to manage bookings you created.

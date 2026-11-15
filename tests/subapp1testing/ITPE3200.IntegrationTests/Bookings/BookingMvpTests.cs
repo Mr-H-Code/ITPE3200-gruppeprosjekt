@@ -189,6 +189,54 @@ public sealed partial class BookingMvpTests
     }
 
     [Theory]
+    [InlineData("/StudyRooms/Sessions", false)]
+    [InlineData("/StudyRooms/MyGroups", true)]
+    public async Task Group_cards_show_full_dates_and_mark_only_sessions_that_are_ongoing(
+        string path, bool includesEnded)
+    {
+        await using var factory = new SecurityWebApplicationFactory();
+        using var client = await SignInAsync(factory);
+        var now = DateTime.Now;
+        var firstDate = DateTime.Today.AddDays(7).AddHours(8);
+        StudySession Group(string title, DateTime start, DateTime end) => new()
+        {
+            Title = title,
+            Subject = "ITPE3200",
+            RoomId = 1,
+            StartTime = start,
+            EndTime = end,
+            AllowParticipants = 1
+        };
+        var groups = new[]
+        {
+            Group("First week", firstDate, firstDate.AddHours(2)),
+            Group("Second week", firstDate.AddDays(7), firstDate.AddDays(7).AddHours(2)),
+            Group("Ongoing session", now.AddHours(-1), now.AddHours(1)),
+            Group("Ended session", now.AddHours(-3), now.AddHours(-2))
+        };
+        using (var scope = factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+            var user = await db.Users.SingleAsync(user => user.Email == Email);
+            foreach (var group in groups)
+                group.CreatedByUserId = user.Id;
+            db.StudySessions.AddRange(groups);
+            await db.SaveChangesAsync();
+        }
+
+        var html = WebUtility.HtmlDecode(await client.GetStringAsync(path));
+        var cards = Regex.Split(html, "<div class=\"room\"").Skip(1).ToList();
+        foreach (var group in groups.Where(group => includesEnded || group.EndTime > now))
+        {
+            var card = Assert.Single(cards, card => card.Contains(group.Title, StringComparison.Ordinal));
+            Assert.Contains(group.StartTime.ToString("ddd d MMM yyyy"), card);
+            Assert.Contains($"{group.StartTime:HH:mm}–{group.EndTime:HH:mm}", card);
+            Assert.Equal(group.Title == "Ongoing session", card.Contains(">Ongoing<", StringComparison.Ordinal));
+        }
+        Assert.Equal(includesEnded, html.Contains("Ended session", StringComparison.Ordinal));
+    }
+
+    [Theory]
     [InlineData("/StudyRooms/Sessions", "Open study groups could not be loaded. Please try again shortly.")]
     [InlineData("/StudyRooms/MyGroups", "Your study groups could not be loaded. Please try again shortly.")]
     public async Task Group_lookup_failure_returns_an_error_instead_of_an_empty_list(string path, string message)
