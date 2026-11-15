@@ -1,15 +1,30 @@
 @model IReadOnlyList<ITPE3200.Core.Sessions.StudySession>
 @{
-    ViewData["Title"] = "Groups";
+    var myGroups = ViewData["MyGroups"] is true;
+    ViewData["Title"] = myGroups ? "My groups" : "Groups";
     var userId = (string)ViewBag.UserId;
 }
 
-<h1>Open study groups</h1>
-<p class="lead">Join a session that's already booked – or start your own.</p>
+<h1>@(myGroups ? "My study groups" : "Open study groups")</h1>
+<p class="lead">@(myGroups ? "Sessions you own or have joined, including private and ended groups." : "Join a session that's already booked – or start your own.")</p>
+
+<nav aria-label="Study group views">
+    <div class="nav nav-tabs mb-4">
+        <a asp-action="Sessions" class="nav-link @(!myGroups ? "active" : "")" aria-current="@(!myGroups ? "page" : null)">Open groups</a>
+        <a asp-action="MyGroups" class="nav-link @(myGroups ? "active" : "")" aria-current="@(myGroups ? "page" : null)">My groups</a>
+    </div>
+</nav>
 
 @if (!Model.Any())
 {
-    <div class="card">No open study sessions yet. <a asp-action="Booking">Start one</a></div>
+    <div class="card">
+        @(myGroups ? "You haven't created or joined any study groups yet." : "No open study sessions yet.")
+        @if (myGroups)
+        {
+            <a asp-action="Sessions">Find a group</a>
+        }
+        <a asp-action="Booking">Start one</a>
+    </div>
 }
 else
 {
@@ -28,6 +43,15 @@ else
 
             <div class="text">
                 <span class="tag">@session.Subject</span>
+                @if (myGroups)
+                {
+                    <span class="tag">@(session.CreatedByUserId == userId ? "Owner" : "Participant")</span>
+                    <span class="tag">@(session.AllowParticipants > 0 ? "Open" : "Private")</span>
+                    @if (session.EndTime <= DateTime.Now)
+                    {
+                        <span class="tag">Ended</span>
+                    }
+                }
                 @if (isMember)
                 {
                     <span class="tag open">You're in</span>

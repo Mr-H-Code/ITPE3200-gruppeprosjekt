@@ -145,6 +145,23 @@ public sealed class StudyRoomsController(
         return View((await sessions.GetOpenUpcoming())?.ToList() ?? []);
     }
 
+    [HttpGet]
+    public async Task<IActionResult> MyGroups(CancellationToken cancellationToken)
+    {
+        var userId = users.GetUserId(User);
+        if (userId is null)
+            return Challenge();
+
+        var groups = await sessions.GetByUser(userId);
+        if (groups is null)
+            return StatusCode(StatusCodes.Status503ServiceUnavailable,
+                "Your study groups could not be loaded. Please try again shortly.");
+
+        ViewBag.UserId = userId;
+        ViewData["MyGroups"] = true;
+        return View("Sessions", groups.ToList());
+    }
+
     [HttpPost]
     public async Task<IActionResult> Join(int id, CancellationToken cancellationToken)
     {

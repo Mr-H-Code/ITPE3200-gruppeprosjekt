@@ -3,6 +3,7 @@ using System.Net;
 using System.Text.RegularExpressions;
 using ITPE3200.Core.Bookings;
 using ITPE3200.Core.Rooms;
+using ITPE3200.Core.Sessions;
 using ITPE3200.Infrastructure.Data;
 using ITPE3200.IntegrationTests.Authentication;
 using Microsoft.AspNetCore.Identity;
@@ -93,6 +94,99 @@ public sealed partial class BookingMvpTests
         Assert.Contains("08:00–10:00", details);
         Assert.Contains(FutureDate.ToString("dddd d MMMM yyyy"), details);
         Assert.Contains("Exam preparation", await client.GetStringAsync("/StudyRooms/MyBookings"));
+    }
+
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public async Task My_groups_includes_only_owned_and_joined_sessions_even_when_private_or_ended(
+        bool open, bool ended)
+    {
+        await using var factory = new SecurityWebApplicationFactory();
+        using var client = await SignInAsync(factory);
+        int joinedId;
+        using (var scope = factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+            var user = await db.Users.SingleAsync(user => user.Email == Email);
+            var start = DateTime.Today.AddDays(ended ? -7 : 7).AddHours(8);
+            StudySession Group(string title, string ownerId) => new()
+            {
+                Title = title,
+                Subject = "ITPE3200",
+                RoomId = 1,
+                CreatedByUserId = ownerId,
+                StartTime = start,
+                EndTime = start.AddHours(2),
+                AllowParticipants = open ? 1 : 0
+            };
+            var owned = Group("Owned study group", user.Id);
+            var joined = Group("Joined study group", "another-owner");
+            joined.Participants.Add(new SessionParticipant { UserId = user.Id });
+            db.StudySessions.AddRange(owned, joined, Group("Unrelated study group", "another-owner"));
+            await db.SaveChangesAsync();
+            joinedId = joined.StudySessionId;
+        }
+
+        var html = await client.GetStringAsync("/StudyRooms/MyGroups");
+        Assert.Contains("Owned study group", html);
+        Assert.Contains("Joined study group", html);
+        Assert.DoesNotContain("Unrelated study group", html);
+        Assert.Contains(open ? ">Open<" : ">Private<", html);
+        Assert.Equal(ended, html.Contains(">Ended<", StringComparison.Ordinal));
+        Assert.Contains($"/StudyRooms/Chat/{joinedId}", html);
+
+        var publicGroups = await client.GetStringAsync("/StudyRooms/Sessions");
+        Assert.Equal(open && !ended, publicGroups.Contains("Joined study group", StringComparison.Ordinal));
+
+        var chat = await client.GetStringAsync($"/StudyRooms/Chat/{joinedId}");
+        Assert.Contains("Joined study group", chat);
+        Assert.Contains("href=\"/StudyRooms/MyGroups\"", chat);
+        using var leave = await client.PostAsync($"/StudyRooms/Leave/{joinedId}",
+            new FormUrlEncodedContent(new Dictionary<string, string>
+            {
+                ["__RequestVerificationToken"] = ReadAntiforgeryToken(chat)
+            }));
+        Assert.Equal(HttpStatusCode.Redirect, leave.StatusCode);
+        var afterLeaving = await client.GetStringAsync("/StudyRooms/MyGroups");
+        Assert.DoesNotContain("Joined study group", afterLeaving);
+        Assert.Contains("Owned study group", afterLeaving);
+        using var deniedChat = await client.GetAsync($"/StudyRooms/Chat/{joinedId}");
+        Assert.Equal(HttpStatusCode.NotFound, deniedChat.StatusCode);
+    }
+
+    [Fact]
+    public async Task My_groups_has_an_empty_state_with_links_to_find_or_create_a_group()
+    {
+        await using var factory = new SecurityWebApplicationFactory();
+        using var client = await SignInAsync(factory);
+        var html = await client.GetStringAsync("/StudyRooms/MyGroups");
+        Assert.Contains("You haven&#x27;t created or joined any study groups yet.", html);
+        Assert.Contains("href=\"/StudyRooms/Sessions\"", html);
+        Assert.Contains("href=\"/StudyRooms/Booking\"", html);
+    }
+
+    [Theory]
+    [InlineData("/StudyRooms/Sessions", "Open groups", "My groups")]
+    [InlineData("/StudyRooms/MyGroups", "My groups", "Open groups")]
+    public async Task Group_navigation_uses_tabs_under_a_single_main_menu_entry(
+        string path, string activeTab, string inactiveTab)
+    {
+        await using var factory = new SecurityWebApplicationFactory();
+        using var client = await SignInAsync(factory);
+        var html = await client.GetStringAsync(path);
+        var links = Regex.Matches(html, "<a\\b[^>]*>[^<]*</a>")
+            .Select(match => match.Value).ToList();
+        var selected = Assert.Single(links, link => link.EndsWith($">{activeTab}</a>", StringComparison.Ordinal));
+        Assert.Contains("nav-link active", selected);
+        Assert.Contains("aria-current=\"page\"", selected);
+        var other = Assert.Single(links, link => link.EndsWith($">{inactiveTab}</a>", StringComparison.Ordinal));
+        Assert.DoesNotContain("active", other);
+        Assert.DoesNotContain("aria-current", other);
+        var groupsMenu = Assert.Single(links, link => link.EndsWith(">Groups</a>", StringComparison.Ordinal));
+        Assert.Contains("class=\"active\"", groupsMenu);
     }
 
     [Theory]
@@ -298,6 +392,7 @@ public sealed partial class BookingMvpTests
     [Theory]
     [InlineData("/StudyRooms/Booking")]
     [InlineData("/StudyRooms/MyBookings")]
+    [InlineData("/StudyRooms/MyGroups")]
     [InlineData("/StudyRooms/Details/1")]
     [InlineData("/StudyRooms/Delete/1")]
     public async Task Anonymous_booking_requests_redirect_to_login(string path)

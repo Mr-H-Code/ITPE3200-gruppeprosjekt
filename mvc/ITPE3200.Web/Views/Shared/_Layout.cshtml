@@ -21,7 +21,7 @@
             @if (User.Identity?.IsAuthenticated == true)
             {
                 <a asp-controller="Dashboard" asp-action="Index" class="@(controller == "Dashboard" || action == "Booking" ? "active" : "")">Rooms</a>
-                <a asp-controller="StudyRooms" asp-action="Sessions" class="@(action is "Sessions" or "Chat" ? "active" : "")">Groups</a>
+                <a asp-controller="StudyRooms" asp-action="Sessions" class="@(action is "Sessions" or "MyGroups" or "Chat" ? "active" : "")">Groups</a>
                 <a asp-controller="StudyRooms" asp-action="MyBookings" class="@(action is "MyBookings" or "Details" or "Edit" or "Delete" ? "active" : "")">My bookings</a>
                 <a asp-controller="Password" asp-action="Change" class="@(controller == "Password" ? "active" : "")">Password</a>
                 <a asp-controller="Security" asp-action="Index" class="@(controller == "Security" ? "active" : "")">Security</a>

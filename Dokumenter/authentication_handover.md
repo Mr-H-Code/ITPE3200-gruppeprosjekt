@@ -83,6 +83,13 @@ Start appen igjen. Ved lokal kjøring oppdateres databasen automatisk med migras
 
 Hvilken SQLite-fil som brukes, styres av `ConnectionStrings:DefaultConnection` i mvc/ITPE3200.Web/appsettings.Development.json.
 
+## Finding your study groups
+
+- **Groups** in the main menu contains two tabs: **Open groups** and **My groups**.
+- **Open groups** lists open study sessions that have not ended.
+- **My groups** lists sessions you own or have joined, including private and ended sessions, with links back to their chats.
+- **My bookings** remains the place to manage bookings you created.
+
 ## MVC authentication additions
 
 Manual invitations remain supported. Email delivery and email verification are not configured.
