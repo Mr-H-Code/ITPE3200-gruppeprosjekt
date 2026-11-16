@@ -67,6 +67,7 @@ public class BookingRepository : IBookingRepository
         try
         {
             return await WithRelations().AsNoTracking()
+                .Include(b => b.StudySession).ThenInclude(s => s.Participants)
                 .SingleOrDefaultAsync(b => b.BookingId == id && b.UserId == userId);
         }
         catch (Exception e)
@@ -143,8 +144,17 @@ public class BookingRepository : IBookingRepository
 
             if (booking.StartTime <= DateTime.Now)
                 return new BookingSaveResult(BookingSaveStatus.InThePast);
-            if (!await _db.Rooms.AnyAsync(r => r.RoomId == booking.RoomId && r.IsAvailable))
+            var room = await _db.Rooms.AsNoTracking()
+                .SingleOrDefaultAsync(r => r.RoomId == booking.RoomId && r.IsAvailable);
+            if (room is null)
                 return new BookingSaveResult(BookingSaveStatus.RoomUnavailable);
+            if (existing is not null)
+            {
+                var memberCount = 1 + await _db.SessionParticipants
+                    .CountAsync(p => p.StudySessionId == existing.StudySessionId);
+                if (room.Capacity < memberCount)
+                    return new BookingSaveResult(BookingSaveStatus.RoomTooSmall);
+            }
             if (await _db.Bookings.AnyAsync(
                     BookingRules.ConflictsWith(booking.RoomId, booking.StartTime, booking.EndTime, id)))
                 return new BookingSaveResult(BookingSaveStatus.Conflict);

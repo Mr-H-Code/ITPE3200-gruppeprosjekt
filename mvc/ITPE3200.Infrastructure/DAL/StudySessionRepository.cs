@@ -47,6 +47,22 @@ public class StudySessionRepository : IStudySessionRepository
         }
     }
 
+    public async Task<IEnumerable<StudySession>?> GetByUser(string userId)
+    {
+        try
+        {
+            return await WithRelations().AsNoTracking()
+                .Where(s => s.CreatedByUserId == userId || s.Participants.Any(p => p.UserId == userId))
+                .OrderBy(s => s.StartTime)
+                .ToListAsync();
+        }
+        catch (Exception e)
+        {
+            _logger.LogError(e, "[StudySessionRepository] GetByUser failed.");
+            return null;
+        }
+    }
+
     public async Task<StudySession?> GetSessionById(int id)
     {
         try

@@ -1,4 +1,5 @@
 using System.Net;
+using ITPE3200.Core.Sessions;
 using ITPE3200.Infrastructure.Data;
 using ITPE3200.IntegrationTests.Authentication;
 using Microsoft.EntityFrameworkCore;
@@ -133,6 +134,59 @@ public sealed partial class BookingMvpTests
         Assert.Equal(HttpStatusCode.OK, updated.StatusCode);
         Assert.Contains("enabled room", await updated.Content.ReadAsStringAsync());
         await AssertOriginalBookingAsync(factory, id);
+    }
+
+    [Theory]
+    [InlineData(1, 1, false)]
+    [InlineData(2, 2, false)]
+    [InlineData(3, 2, true)]
+    [InlineData(4, 2, true)]
+    [InlineData(1, 0, true)]
+    public async Task Moving_rooms_requires_capacity_for_the_owner_and_existing_participants(
+        int capacity, int participantCount, bool allowed)
+    {
+        await using var factory = new SecurityWebApplicationFactory();
+        using var client = await SignInAsync(factory);
+        using var created = await BookAsync(client);
+        Assert.Equal(HttpStatusCode.Redirect, created.StatusCode);
+        var id = await BookingIdAsync(factory);
+        using (var scope = factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+            var booking = await db.Bookings.SingleAsync();
+            (await db.Rooms.SingleAsync(room => room.RoomId == 2)).Capacity = capacity;
+            for (var index = 0; index < participantCount; index++)
+            {
+                db.SessionParticipants.Add(new SessionParticipant
+                {
+                    StudySessionId = booking.StudySessionId,
+                    UserId = $"participant-{index}"
+                });
+            }
+            await db.SaveChangesAsync();
+        }
+
+        using var updated = await EditAsync(client, id, roomId: 2,
+            overrides: new() { ["Topic"] = "Room change" });
+        Assert.Equal(allowed ? HttpStatusCode.Redirect : HttpStatusCode.OK, updated.StatusCode);
+        if (!allowed)
+        {
+            var html = await updated.Content.ReadAsStringAsync();
+            Assert.Contains("Choose a room with enough seats for all group members, including you.", html);
+            Assert.Contains("Room change", html);
+            Assert.Contains($"action=\"/StudyRooms/Edit/{id}\"", html);
+            await AssertOriginalBookingAsync(factory, id);
+        }
+
+        using var verifyScope = factory.Services.CreateScope();
+        var verifyDb = verifyScope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+        var saved = await verifyDb.Bookings.Include(booking => booking.StudySession).SingleAsync();
+        Assert.Equal(allowed ? 2 : 1, saved.RoomId);
+        Assert.Equal(saved.RoomId, saved.StudySession.RoomId);
+        Assert.Equal(participantCount, await verifyDb.SessionParticipants
+            .CountAsync(participant => participant.StudySessionId == saved.StudySessionId));
+        if (allowed)
+            Assert.Equal("Room change", saved.StudySession.Title);
     }
 
     [Theory]

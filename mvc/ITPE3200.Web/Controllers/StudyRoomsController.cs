@@ -80,6 +80,9 @@ public sealed class StudyRoomsController(
                 await BookingFailureAsync(input, "The booking must start in the future.", cancellationToken),
             BookingSaveStatus.RoomUnavailable =>
                 await BookingFailureAsync(input, "Choose an enabled room that exists.", cancellationToken),
+            BookingSaveStatus.RoomTooSmall =>
+                await BookingFailureAsync(input,
+                    "Choose a room with enough seats for all group members, including you.", cancellationToken),
             BookingSaveStatus.Conflict =>
                 await BookingFailureAsync(input,
                     "This room is already booked for that time. Choose another room or time.", cancellationToken),
@@ -141,8 +144,30 @@ public sealed class StudyRoomsController(
     [HttpGet]
     public async Task<IActionResult> Sessions(CancellationToken cancellationToken)
     {
+        var groups = await sessions.GetOpenUpcoming();
+        if (groups is null)
+            return StatusCode(StatusCodes.Status503ServiceUnavailable,
+                "Open study groups could not be loaded. Please try again shortly.");
+
         ViewBag.UserId = users.GetUserId(User);
-        return View((await sessions.GetOpenUpcoming())?.ToList() ?? []);
+        return View(groups.ToList());
+    }
+
+    [HttpGet]
+    public async Task<IActionResult> MyGroups(CancellationToken cancellationToken)
+    {
+        var userId = users.GetUserId(User);
+        if (userId is null)
+            return Challenge();
+
+        var groups = await sessions.GetByUser(userId);
+        if (groups is null)
+            return StatusCode(StatusCodes.Status503ServiceUnavailable,
+                "Your study groups could not be loaded. Please try again shortly.");
+
+        ViewBag.UserId = userId;
+        ViewData["MyGroups"] = true;
+        return View("Sessions", groups.ToList());
     }
 
     [HttpPost]
@@ -153,11 +178,17 @@ public sealed class StudyRoomsController(
             return Challenge();
 
         var result = await participants.Join(id, userId);
+        if (result is SessionJoinStatus.Closed or SessionJoinStatus.Full)
+        {
+            TempData["JoinError"] = result == SessionJoinStatus.Full
+                ? "This study session is full. Choose another group."
+                : "This study session is no longer open for participants. Choose another group.";
+            return RedirectToAction(nameof(Sessions));
+        }
+
         return result switch
         {
             SessionJoinStatus.NotFound => NotFound(),
-            SessionJoinStatus.Closed => BadRequest("This study session is not open for participants."),
-            SessionJoinStatus.Full => BadRequest("This study session is full."),
             SessionJoinStatus.Failed => StatusCode(StatusCodes.Status503ServiceUnavailable,
                 "The database is busy. Please try again shortly."),
             _ => RedirectToAction(nameof(Chat), new { id })

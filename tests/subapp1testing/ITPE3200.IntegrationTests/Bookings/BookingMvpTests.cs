@@ -3,6 +3,7 @@ using System.Net;
 using System.Text.RegularExpressions;
 using ITPE3200.Core.Bookings;
 using ITPE3200.Core.Rooms;
+using ITPE3200.Core.Sessions;
 using ITPE3200.Infrastructure.Data;
 using ITPE3200.IntegrationTests.Authentication;
 using Microsoft.AspNetCore.Identity;
@@ -32,6 +33,24 @@ public sealed partial class BookingMvpTests
         Assert.Equal(20, rooms.Select(room => room.Name).Distinct().Count());
         Assert.All(rooms, room => Assert.True(room.IsAvailable));
         Assert.Equal(12, rooms.Single(room => room.Name == "D405").Capacity);
+    }
+
+    [Fact]
+    public async Task Dashboard_keeps_booked_rooms_listed_but_rejects_conflicting_bookings()
+    {
+        await using var factory = new SecurityWebApplicationFactory();
+        using var client = await SignInAsync(factory);
+        using var created = await BookAsync(client);
+        Assert.Equal(HttpStatusCode.Redirect, created.StatusCode);
+
+        var html = await client.GetStringAsync("/dashboard");
+        Assert.Contains("<b>A101</b>", html);
+        Assert.Contains("href=\"/StudyRooms/Booking?roomId=1\"", html);
+
+        using var conflicting = await BookAsync(client);
+        Assert.Equal(HttpStatusCode.OK, conflicting.StatusCode);
+        Assert.Contains("already booked", await conflicting.Content.ReadAsStringAsync());
+        await AssertCountsAsync(factory, 1);
     }
 
     [Fact]
@@ -91,8 +110,259 @@ public sealed partial class BookingMvpTests
         Assert.Contains("A101", details);
         Assert.Contains("Exam preparation", details);
         Assert.Contains("08:00–10:00", details);
-        Assert.Contains(FutureDate.ToString("dddd d MMMM yyyy"), details);
+        Assert.Contains(FutureDate.ToString("dddd d MMMM yyyy"), WebUtility.HtmlDecode(details));
         Assert.Contains("Exam preparation", await client.GetStringAsync("/StudyRooms/MyBookings"));
+    }
+
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public async Task My_groups_includes_only_owned_and_joined_sessions_even_when_private_or_ended(
+        bool open, bool ended)
+    {
+        await using var factory = new SecurityWebApplicationFactory();
+        using var client = await SignInAsync(factory);
+        int joinedId;
+        using (var scope = factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+            var user = await db.Users.SingleAsync(user => user.Email == Email);
+            var start = DateTime.Today.AddDays(ended ? -7 : 7).AddHours(8);
+            StudySession Group(string title, string ownerId) => new()
+            {
+                Title = title,
+                Subject = "ITPE3200",
+                RoomId = 1,
+                CreatedByUserId = ownerId,
+                StartTime = start,
+                EndTime = start.AddHours(2),
+                AllowParticipants = open ? 1 : 0
+            };
+            var owned = Group("Owned study group", user.Id);
+            var joined = Group("Joined study group", "another-owner");
+            joined.Participants.Add(new SessionParticipant { UserId = user.Id });
+            db.StudySessions.AddRange(owned, joined, Group("Unrelated study group", "another-owner"));
+            await db.SaveChangesAsync();
+            joinedId = joined.StudySessionId;
+        }
+
+        var html = await client.GetStringAsync("/StudyRooms/MyGroups");
+        Assert.Contains("Owned study group", html);
+        Assert.Contains("Joined study group", html);
+        Assert.DoesNotContain("Unrelated study group", html);
+        Assert.Contains(open ? ">Open<" : ">Private<", html);
+        Assert.Equal(ended, html.Contains(">Ended<", StringComparison.Ordinal));
+        Assert.Contains($"/StudyRooms/Chat/{joinedId}", html);
+
+        var publicGroups = await client.GetStringAsync("/StudyRooms/Sessions");
+        Assert.Equal(open && !ended, publicGroups.Contains("Joined study group", StringComparison.Ordinal));
+
+        var chat = await client.GetStringAsync($"/StudyRooms/Chat/{joinedId}");
+        Assert.Contains("Joined study group", chat);
+        Assert.Contains("href=\"/StudyRooms/MyGroups\"", chat);
+        using var leave = await client.PostAsync($"/StudyRooms/Leave/{joinedId}",
+            new FormUrlEncodedContent(new Dictionary<string, string>
+            {
+                ["__RequestVerificationToken"] = ReadAntiforgeryToken(chat)
+            }));
+        Assert.Equal(HttpStatusCode.Redirect, leave.StatusCode);
+        var afterLeaving = await client.GetStringAsync("/StudyRooms/MyGroups");
+        Assert.DoesNotContain("Joined study group", afterLeaving);
+        Assert.Contains("Owned study group", afterLeaving);
+        using var deniedChat = await client.GetAsync($"/StudyRooms/Chat/{joinedId}");
+        Assert.Equal(HttpStatusCode.NotFound, deniedChat.StatusCode);
+    }
+
+    [Fact]
+    public async Task My_groups_has_an_empty_state_with_links_to_find_or_create_a_group()
+    {
+        await using var factory = new SecurityWebApplicationFactory();
+        using var client = await SignInAsync(factory);
+        var html = await client.GetStringAsync("/StudyRooms/MyGroups");
+        Assert.Contains("You haven&#x27;t created or joined any study groups yet.", html);
+        Assert.Contains("href=\"/StudyRooms/Sessions\"", html);
+        Assert.Contains("href=\"/StudyRooms/Booking\"", html);
+    }
+
+    [Theory]
+    [InlineData("full", "This study session is full. Choose another group.")]
+    [InlineData("private", "This study session is no longer open for participants. Choose another group.")]
+    [InlineData("ended", "This study session is no longer open for participants. Choose another group.")]
+    public async Task Join_from_a_stale_group_list_returns_to_groups_with_a_one_time_warning(
+        string state, string warning)
+    {
+        await using var factory = new SecurityWebApplicationFactory();
+        using var owner = await SignInAsync(factory);
+        using var created = await BookAsync(owner, overrides: new() { ["AllowParticipants"] = "true" });
+        Assert.Equal(HttpStatusCode.Redirect, created.StatusCode);
+        using var visitor = await SignInAsync(factory, "joining@example.test");
+        var listing = await visitor.GetStringAsync("/StudyRooms/Sessions");
+        int sessionId;
+        using (var scope = factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+            var session = await db.StudySessions.Include(session => session.Room).SingleAsync();
+            sessionId = session.StudySessionId;
+            if (state == "full")
+                session.Room.Capacity = 1;
+            else if (state == "private")
+                session.AllowParticipants = 0;
+            else
+            {
+                session.StartTime = DateTime.Now.AddHours(-2);
+                session.EndTime = DateTime.Now.AddHours(-1);
+            }
+            await db.SaveChangesAsync();
+        }
+
+        using var response = await visitor.PostAsync($"/StudyRooms/Join/{sessionId}",
+            new FormUrlEncodedContent(new Dictionary<string, string>
+            {
+                ["__RequestVerificationToken"] = ReadAntiforgeryToken(listing)
+            }));
+        Assert.Equal(HttpStatusCode.Redirect, response.StatusCode);
+        Assert.Equal("/StudyRooms/Sessions", response.Headers.Location!.OriginalString);
+        var updatedListing = await visitor.GetStringAsync(response.Headers.Location);
+        Assert.Contains(warning, updatedListing);
+        Assert.Contains("role=\"alert\"", updatedListing);
+        Assert.DoesNotContain(warning, await visitor.GetStringAsync("/StudyRooms/Sessions"));
+        using var verifyScope = factory.Services.CreateScope();
+        Assert.Empty(await verifyScope.ServiceProvider.GetRequiredService<ApplicationDbContext>()
+            .SessionParticipants.ToListAsync());
+    }
+
+    [Fact]
+    public async Task Joining_an_open_group_and_joining_again_open_chat_without_duplicate_membership()
+    {
+        await using var factory = new SecurityWebApplicationFactory();
+        using var owner = await SignInAsync(factory);
+        using var created = await BookAsync(owner, overrides: new() { ["AllowParticipants"] = "true" });
+        Assert.Equal(HttpStatusCode.Redirect, created.StatusCode);
+        using var visitor = await SignInAsync(factory, "joining@example.test");
+        var listing = await visitor.GetStringAsync("/StudyRooms/Sessions");
+        int sessionId;
+        using (var scope = factory.Services.CreateScope())
+            sessionId = (await scope.ServiceProvider.GetRequiredService<ApplicationDbContext>()
+                .StudySessions.SingleAsync()).StudySessionId;
+        for (var attempt = 0; attempt < 2; attempt++)
+        {
+            using var response = await visitor.PostAsync($"/StudyRooms/Join/{sessionId}",
+                new FormUrlEncodedContent(new Dictionary<string, string>
+                {
+                    ["__RequestVerificationToken"] = ReadAntiforgeryToken(listing)
+                }));
+            Assert.Equal(HttpStatusCode.Redirect, response.StatusCode);
+            Assert.Equal($"/StudyRooms/Chat/{sessionId}", response.Headers.Location!.OriginalString);
+            Assert.Contains("Exam preparation", await visitor.GetStringAsync(response.Headers.Location));
+        }
+        using var verifyScope = factory.Services.CreateScope();
+        Assert.Single(await verifyScope.ServiceProvider.GetRequiredService<ApplicationDbContext>()
+            .SessionParticipants.ToListAsync());
+    }
+
+    [Theory]
+    [InlineData("/StudyRooms/Sessions", false)]
+    [InlineData("/StudyRooms/MyGroups", true)]
+    public async Task Group_cards_show_full_dates_and_mark_only_sessions_that_are_ongoing(
+        string path, bool includesEnded)
+    {
+        await using var factory = new SecurityWebApplicationFactory();
+        using var client = await SignInAsync(factory);
+        var now = DateTime.Now;
+        var firstDate = DateTime.Today.AddDays(7).AddHours(8);
+        StudySession Group(string title, DateTime start, DateTime end) => new()
+        {
+            Title = title,
+            Subject = "ITPE3200",
+            RoomId = 1,
+            StartTime = start,
+            EndTime = end,
+            AllowParticipants = 1
+        };
+        var groups = new[]
+        {
+            Group("First week", firstDate, firstDate.AddHours(2)),
+            Group("Second week", firstDate.AddDays(7), firstDate.AddDays(7).AddHours(2)),
+            Group("Ongoing session", now.AddHours(-1), now.AddHours(1)),
+            Group("Ended session", now.AddHours(-3), now.AddHours(-2))
+        };
+        using (var scope = factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+            var user = await db.Users.SingleAsync(user => user.Email == Email);
+            foreach (var group in groups)
+                group.CreatedByUserId = user.Id;
+            db.StudySessions.AddRange(groups);
+            await db.SaveChangesAsync();
+        }
+
+        var html = WebUtility.HtmlDecode(await client.GetStringAsync(path));
+        var cards = Regex.Split(html, "<div class=\"room\"").Skip(1).ToList();
+        foreach (var group in groups.Where(group => includesEnded || group.EndTime > now))
+        {
+            var card = Assert.Single(cards, card => card.Contains(group.Title, StringComparison.Ordinal));
+            Assert.Contains(group.StartTime.ToString("ddd d MMM yyyy"), card);
+            Assert.Contains($"{group.StartTime:HH:mm}–{group.EndTime:HH:mm}", card);
+            Assert.Equal(group.Title == "Ongoing session", card.Contains(">Ongoing<", StringComparison.Ordinal));
+        }
+        Assert.Equal(includesEnded, html.Contains("Ended session", StringComparison.Ordinal));
+    }
+
+    [Theory]
+    [InlineData("/StudyRooms/Sessions", "Open study groups could not be loaded. Please try again shortly.")]
+    [InlineData("/StudyRooms/MyGroups", "Your study groups could not be loaded. Please try again shortly.")]
+    public async Task Group_lookup_failure_returns_an_error_instead_of_an_empty_list(string path, string message)
+    {
+        await using var factory = new SecurityWebApplicationFactory();
+        using var client = await SignInAsync(factory);
+        using (var scope = factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+            // Break only the isolated in-memory test database, leaving authentication available.
+            await db.Database.ExecuteSqlRawAsync("DROP TABLE SessionParticipants");
+        }
+
+        using var response = await client.GetAsync(path);
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, response.StatusCode);
+        var content = await response.Content.ReadAsStringAsync();
+        Assert.Contains(message, content);
+        Assert.DoesNotContain("No open study sessions yet.", content);
+        Assert.DoesNotContain("You haven", content);
+        Assert.DoesNotContain("SQLite", content);
+        Assert.DoesNotContain("SessionParticipants", content);
+    }
+
+    [Fact]
+    public async Task Open_groups_with_no_sessions_returns_the_normal_empty_state()
+    {
+        await using var factory = new SecurityWebApplicationFactory();
+        using var client = await SignInAsync(factory);
+        using var response = await client.GetAsync("/StudyRooms/Sessions");
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Contains("No open study sessions yet.", await response.Content.ReadAsStringAsync());
+    }
+
+    [Theory]
+    [InlineData("/StudyRooms/Sessions", "Open groups", "My groups")]
+    [InlineData("/StudyRooms/MyGroups", "My groups", "Open groups")]
+    public async Task Group_navigation_uses_tabs_under_a_single_main_menu_entry(
+        string path, string activeTab, string inactiveTab)
+    {
+        await using var factory = new SecurityWebApplicationFactory();
+        using var client = await SignInAsync(factory);
+        var html = await client.GetStringAsync(path);
+        var links = Regex.Matches(html, "<a\\b[^>]*>[^<]*</a>")
+            .Select(match => match.Value).ToList();
+        var selected = Assert.Single(links, link => link.EndsWith($">{activeTab}</a>", StringComparison.Ordinal));
+        Assert.Contains("nav-link active", selected);
+        Assert.Contains("aria-current=\"page\"", selected);
+        var other = Assert.Single(links, link => link.EndsWith($">{inactiveTab}</a>", StringComparison.Ordinal));
+        Assert.DoesNotContain("active", other);
+        Assert.DoesNotContain("aria-current", other);
+        var groupsMenu = Assert.Single(links, link => link.EndsWith(">Groups</a>", StringComparison.Ordinal));
+        Assert.Contains("class=\"active\"", groupsMenu);
     }
 
     [Theory]
@@ -257,22 +527,48 @@ public sealed partial class BookingMvpTests
         await AssertCountsAsync(factory, 1);
     }
 
-    [Fact]
-    public async Task Get_delete_is_read_only_and_post_deletes_both_rows_and_frees_the_slot()
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    [InlineData(2)]
+    public async Task Get_delete_is_read_only_and_post_deletes_both_rows_and_frees_the_slot(int participantCount)
     {
         await using var factory = new SecurityWebApplicationFactory();
         using var client = await SignInAsync(factory);
         using var created = await BookAsync(client);
         int id;
         using (var scope = factory.Services.CreateScope())
-            id = (await scope.ServiceProvider.GetRequiredService<ApplicationDbContext>().Bookings.SingleAsync()).BookingId;
+        {
+            var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+            var booking = await db.Bookings.SingleAsync();
+            id = booking.BookingId;
+            for (var index = 0; index < participantCount; index++)
+            {
+                db.SessionParticipants.Add(new SessionParticipant
+                {
+                    StudySessionId = booking.StudySessionId,
+                    UserId = $"participant-{index}"
+                });
+            }
+            await db.SaveChangesAsync();
+        }
         var html = await client.GetStringAsync($"/StudyRooms/Delete/{id}");
         Assert.Contains("Exam preparation", html);
+        if (participantCount == 0)
+            Assert.DoesNotContain("will lose their spot", html);
+        else
+            Assert.Contains($"{participantCount} other {(participantCount == 1 ? "student has" : "students have")} joined and will lose their spot.", html);
         await AssertCountsAsync(factory, 1);
+        using (var scope = factory.Services.CreateScope())
+            Assert.Equal(participantCount, await scope.ServiceProvider.GetRequiredService<ApplicationDbContext>()
+                .SessionParticipants.CountAsync());
         using var deleted = await client.PostAsync($"/StudyRooms/Delete/{id}", new FormUrlEncodedContent(
             new Dictionary<string, string> { ["__RequestVerificationToken"] = ReadAntiforgeryToken(html) }));
         Assert.Equal(HttpStatusCode.Redirect, deleted.StatusCode);
         await AssertCountsAsync(factory, 0);
+        using (var scope = factory.Services.CreateScope())
+            Assert.Empty(await scope.ServiceProvider.GetRequiredService<ApplicationDbContext>()
+                .SessionParticipants.ToListAsync());
         Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync($"/StudyRooms/Details/{id}")).StatusCode);
         using var replacement = await BookAsync(client);
         Assert.Equal(HttpStatusCode.Redirect, replacement.StatusCode);
@@ -298,6 +594,7 @@ public sealed partial class BookingMvpTests
     [Theory]
     [InlineData("/StudyRooms/Booking")]
     [InlineData("/StudyRooms/MyBookings")]
+    [InlineData("/StudyRooms/MyGroups")]
     [InlineData("/StudyRooms/Details/1")]
     [InlineData("/StudyRooms/Delete/1")]
     public async Task Anonymous_booking_requests_redirect_to_login(string path)
