@@ -3,7 +3,7 @@ import { request } from './api.js';
 import { readSession, saveSession } from './session.js';
 import { Login, Activation } from './Auth.jsx';
 import { Rooms, Bookings } from './Bookings.jsx';
-import { Sessions } from './Sessions.jsx';
+import { Groups } from './Sessions.jsx';
 import { Admin } from './Admin.jsx';
 
 export default function App() {
@@ -67,7 +67,7 @@ export default function App() {
   }
 
   const isAdmin = !checking && session?.user.roles.includes('Admin');
-  const pages = isAdmin ? ['Rooms', 'My bookings', 'Sessions', 'Admin'] : ['Rooms', 'My bookings', 'Sessions'];
+  const pages = isAdmin ? ['Rooms', 'My bookings', 'Groups', 'Admin'] : ['Rooms', 'My bookings', 'Groups'];
   return <>
     <header className="site-header">
       <div><span className="eyebrow">ITPE3200 · SUBAPP 2</span><h1>Study rooms</h1></div>
@@ -81,7 +81,7 @@ export default function App() {
           </nav>
           {page === 'Rooms' && <Rooms api={api} onBooked={() => setPage('My bookings')} />}
           {page === 'My bookings' && <Bookings api={api} />}
-          {page === 'Sessions' && <Sessions api={api} />}
+          {page === 'Groups' && <Groups api={api} />}
           {page === 'Admin' && isAdmin && <Admin api={api} />}
         </>}
     </main>

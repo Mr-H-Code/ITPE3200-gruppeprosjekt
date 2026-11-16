@@ -2,13 +2,25 @@ import { useState } from 'react';
 import { query } from './api.js';
 import { ActionForm, LoadState, Pager, SessionTime, useData } from './ui.jsx';
 
-export function Sessions({ api }) {
+export function Groups({ api }) {
+  const [view, setView] = useState('open');
+  return <div>
+    <nav aria-label="Study group views">
+      <button aria-current={view === 'open' ? 'page' : undefined} onClick={() => setView('open')}>Open groups</button>
+      <button aria-current={view === 'mine' ? 'page' : undefined} onClick={() => setView('mine')}>My groups</button>
+    </nav>
+    {view === 'open' ? <OpenGroups api={api} /> : <MyGroups api={api} />}
+  </div>;
+}
+
+function OpenGroups({ api }) {
   const [filters, setFilters] = useState('');
   const [page, setPage] = useState(1);
   const [selected, setSelected] = useState(null);
   const sessions = useData(api, `/api/sessions?page=${page}&pageSize=50&${filters}`);
   return <section>
-    <div className="toolbar"><h2>Study sessions</h2><button className="secondary" onClick={sessions.reload}>Refresh sessions</button></div>
+    <div className="toolbar"><h2>Open study groups</h2><button className="secondary" onClick={sessions.reload}>Refresh groups</button></div>
+    <p>Join a session that's already booked, or start your own.</p>
     <div className="panel"><ActionForm onSubmit={values => { setFilters(query(values)); setPage(1); sessions.reload(); }}>
       <div className="form-grid">
         <label>Subject<input name="subject" maxLength={100} /></label>
@@ -26,9 +38,34 @@ export function Sessions({ api }) {
       <h3>{session.title}</h3><p>{session.subject} · {session.room.name}</p>
       <p><SessionTime item={session} /></p>
       <p>{session.memberCount}/{session.room.capacity} seats occupied · {session.isOwner ? 'Your session' : session.isMember ? 'Joined' : session.isFull ? 'Full' : 'Open'}</p>
-      <button onClick={() => setSelected(session.id)}>View session</button>
+      {session.isMember ? <button onClick={() => setSelected(session.id)}>Open chat</button> : session.isFull ?
+        <button disabled>Full</button> :
+        <ActionForm onSubmit={async () => {
+          await api(`/api/sessions/${session.id}/participants`, { method: 'POST' });
+          sessions.reload();
+          setSelected(session.id);
+        }}><button type="submit">Join</button></ActionForm>}
     </article>)}</div>
     {sessions.data && <Pager page={page} count={sessions.data.length} onChange={setPage} />}
+  </section>;
+}
+
+function MyGroups({ api }) {
+  const [page, setPage] = useState(1);
+  const [selected, setSelected] = useState(null);
+  const groups = useData(api, `/api/sessions/mine?page=${page}&pageSize=50`);
+  return <section>
+    <div className="toolbar"><h2>My study groups</h2><button className="secondary" onClick={groups.reload}>Refresh groups</button></div>
+    <p>Sessions you own or have joined, including private and completed groups.</p>
+    {selected && <SessionDetails key={selected} api={api} id={selected} onChanged={groups.reload} onClose={() => setSelected(null)} />}
+    <LoadState resource={groups} />
+    <div className="cards">{groups.data?.map(session => <article className="panel" key={session.id}>
+      <h3>{session.title}</h3><p>{session.subject} · {session.room.name}</p>
+      <p><SessionTime item={session} /></p>
+      <p>{session.memberCount}/{session.room.capacity} seats occupied · {session.isOwner ? 'Owner' : 'Participant'} · {session.allowParticipants ? 'Open' : 'Private'}</p>
+      <button onClick={() => setSelected(session.id)}>View session</button>
+    </article>)}</div>
+    {groups.data && <Pager page={page} count={groups.data.length} onChange={setPage} />}
   </section>;
 }
 

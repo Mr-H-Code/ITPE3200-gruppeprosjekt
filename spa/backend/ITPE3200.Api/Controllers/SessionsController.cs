@@ -30,6 +30,12 @@ public class SessionsController : ControllerBase
             new SessionSearch(filters.Subject, filters.RoomId, filters.Floor, filters.From, filters.To, filters.MinFreeSeats),
             filters.Page, filters.PageSize, cancellationToken));
 
+    [HttpGet("mine")]
+    [EndpointSummary("Lists all upcoming and completed sessions owned by or joined by the current user")]
+    public async Task<ActionResult<IReadOnlyList<SessionSummary>>> Mine(
+        int page = 1, int pageSize = 50, CancellationToken cancellationToken = default) =>
+        Ok(await _sessions.Mine(User.FindFirstValue("sub")!, page, pageSize, cancellationToken));
+
     [HttpGet("{id:int}")]
     [EndpointSummary("Gets an open session or one the current user belongs to")]
     public async Task<ActionResult<SessionSummary>> Get(int id, CancellationToken cancellationToken) =>

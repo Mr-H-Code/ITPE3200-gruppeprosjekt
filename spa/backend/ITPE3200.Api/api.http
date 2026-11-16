@@ -84,6 +84,11 @@ GET {{baseUrl}}/api/rooms/search?date=2026-12-01
 Authorization: Bearer {{token}}
 Accept: application/json
 
+### List sessions owned by or joined by the current user, including completed sessions
+GET {{baseUrl}}/api/sessions/mine?page=1&pageSize=50
+Authorization: Bearer {{token}}
+Accept: application/json
+
 ### Admin: list students (200; student token gives 403)
 GET {{baseUrl}}/api/admin/students
 Authorization: Bearer {{token}}
