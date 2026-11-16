@@ -19,7 +19,7 @@ function OpenGroups({ api }) {
   const [selected, setSelected] = useState(null);
   const sessions = useData(api, `/api/sessions?page=${page}&pageSize=50&${filters}`);
   return <section>
-    <div className="toolbar"><h2>Open study groups</h2><button className="secondary" onClick={sessions.reload}>Refresh groups</button></div>
+    <div className="toolbar"><h2>Open study groups</h2><button type="button" className="secondary" disabled={sessions.loading} onClick={sessions.reload}>{sessions.loading ? 'Refreshing…' : 'Refresh groups'}</button></div>
     <p>Join a session that's already booked, or start your own.</p>
     <div className="panel"><ActionForm onSubmit={values => { setFilters(query(values)); setPage(1); sessions.reload(); }}>
       <div className="form-grid">
@@ -55,7 +55,7 @@ function MyGroups({ api }) {
   const [selected, setSelected] = useState(null);
   const groups = useData(api, `/api/sessions/mine?page=${page}&pageSize=50`);
   return <section>
-    <div className="toolbar"><h2>My study groups</h2><button className="secondary" onClick={groups.reload}>Refresh groups</button></div>
+    <div className="toolbar"><h2>My study groups</h2><button type="button" className="secondary" disabled={groups.loading} onClick={groups.reload}>{groups.loading ? 'Refreshing…' : 'Refresh groups'}</button></div>
     <p>Sessions you own or have joined, including private and completed groups.</p>
     {selected && <SessionDetails key={selected} api={api} id={selected} onChanged={groups.reload} onClose={() => setSelected(null)} />}
     <LoadState resource={groups} />

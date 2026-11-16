@@ -13,7 +13,7 @@ export function useData(api, path) {
     setLoading(false);
     if (!path) return;
     setLoading(true);
-    api(path, { signal: controller.signal })
+    api(path, { signal: controller.signal, cache: 'no-store' })
       .then(value => {
         if (!controller.signal.aborted) setData(value);
       })

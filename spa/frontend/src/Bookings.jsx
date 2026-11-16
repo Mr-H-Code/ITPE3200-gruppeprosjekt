@@ -88,6 +88,12 @@ export function Bookings({ api }) {
       <div className="toolbar">
         <button className="secondary" onClick={() => setEditing(booking)}>Edit booking</button>
         <ActionForm onSubmit={async () => {
+          const session = await api(`/api/sessions/${booking.sessionId}`);
+          const otherParticipants = Math.max(0, session.memberCount - 1);
+          const impact = otherParticipants > 0
+            ? `${otherParticipants} other ${otherParticipants === 1 ? 'participant' : 'participants'} will lose access to the group.`
+            : 'No other participants are currently in the group.';
+          if (!window.confirm(`Cancel ${booking.topic}?\n\n${impact}\nThe group and its chat will also be deleted.`)) return;
           await api(`/api/bookings/${booking.id}`, { method: 'DELETE' });
           if (editing?.id === booking.id) setEditing(null);
           bookings.reload();
