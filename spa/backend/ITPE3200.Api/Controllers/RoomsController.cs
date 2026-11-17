@@ -95,6 +95,7 @@ public class RoomsController : ControllerBase
     [Authorize(Roles = "Admin")]
     [EndpointSummary("Creates a study room")]
     [ProducesResponseType<RoomDto>(StatusCodes.Status201Created)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict)]
     public async Task<ActionResult<RoomDto>> Create(RoomInputDto input, CancellationToken cancellationToken)
     {
         var room = await _roomRepository.SaveManaged(ToRoom(input), null, _clock.Now, cancellationToken);

@@ -79,6 +79,7 @@ function ManagedRooms({ api }) {
       <p><strong>{room.name}</strong> · ID {room.roomId} · Floor {room.floor} · {room.capacity} seats · {room.isAvailable ? 'Enabled' : 'Disabled'}</p>
       <div className="toolbar"><button className="secondary" onClick={() => setEditing(room)}>Edit room</button>
         <ActionForm onSubmit={async () => {
+          if (!window.confirm(`Delete room ${room.name}? This cannot be undone.`)) return;
           await api(`/api/rooms/${room.roomId}`, { method: 'DELETE' });
           if (editing?.roomId === room.roomId) clearEditor();
           rooms.reload();

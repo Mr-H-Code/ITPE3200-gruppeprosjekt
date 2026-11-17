@@ -93,6 +93,7 @@ function SessionDetails({ api: baseApi, id, onChanged, onClose }) {
   const resource = useData(api, `/api/sessions/${id}`);
   const session = resource.data;
   async function membership(method) {
+    if (method === 'DELETE' && !window.confirm(`Leave ${session.title}? You will lose access to the group chat.`)) return;
     await api(`/api/sessions/${id}/participants${method === 'DELETE' ? '/me' : ''}`, { method });
     resource.reload();
     onChanged();
@@ -130,6 +131,7 @@ function Chat({ api, id }) {
       {message.isMine && <div className="toolbar">
         <button className="secondary" onClick={() => setEditing(message)}>Edit message</button>
         <ActionForm onSubmit={async () => {
+          if (!window.confirm('Delete this message? This cannot be undone.')) return;
           await api(`/api/sessions/${id}/messages/${message.id}`, { method: 'DELETE' });
           if (editing?.id === message.id) setEditing(null);
           messages.reload();
