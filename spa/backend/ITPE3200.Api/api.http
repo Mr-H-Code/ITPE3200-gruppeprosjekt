@@ -113,6 +113,29 @@ Content-Type: application/json
   "confirmPassword": "{{studentPassword}}"
 }
 
+### Admin: issue a password reset link for an activated student (200; pending or suspended gives 409)
+POST {{baseUrl}}/api/admin/students/{{studentId}}/reset-link
+Authorization: Bearer {{token}}
+
+### Reset password: take userId and URL-decoded token from the reset link (204, repeat gives 400)
+POST {{baseUrl}}/api/auth/reset-password
+Content-Type: application/json
+
+{
+  "userId": "{{studentId}}",
+  "token": "{{resetToken}}",
+  "password": "{{studentPassword}}",
+  "confirmPassword": "{{studentPassword}}"
+}
+
+### Admin: suspend a student and end their sessions (204; unknown or admin ID gives 404)
+POST {{baseUrl}}/api/admin/students/{{studentId}}/suspend
+Authorization: Bearer {{token}}
+
+### Admin: reactivate a suspended student (204)
+POST {{baseUrl}}/api/admin/students/{{studentId}}/reactivate
+Authorization: Bearer {{token}}
+
 ### Student login (200 only after activation)
 POST {{baseUrl}}/api/auth/login
 Content-Type: application/json

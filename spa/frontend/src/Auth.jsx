@@ -42,15 +42,16 @@ export function Login({ api, onLogin, notice }) {
 
 export function Activation({ api, activation, onDone }) {
   const validLink = activation.userId && activation.token;
+  const { reset, ...credentials } = activation;
   return <section className="panel auth-panel">
-    <h2>Activate your account</h2>
+    <h2>{reset ? 'Choose a new password' : 'Activate your account'}</h2>
     {validLink ? <ActionForm onSubmit={async values => {
-      await api('/api/auth/activate', { method: 'POST', body: { ...activation, ...values } });
+      await api(reset ? '/api/auth/reset-password' : '/api/auth/activate', { method: 'POST', body: { ...credentials, ...values } });
       onDone();
     }}>
       <PasswordFields />
       <button type="submit">Set password</button>
-    </ActionForm> : <p role="alert" className="error">This link is missing its user ID or activation token.</p>}
+    </ActionForm> : <p role="alert" className="error">This link is missing its user ID or {reset ? 'reset' : 'activation'} token.</p>}
     <a href="/">Back to sign in</a>
   </section>;
 }

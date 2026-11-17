@@ -11,11 +11,12 @@ export default function App() {
   const [checking, setChecking] = useState(Boolean(session));
   const [page, setPage] = useState('Rooms');
   const [notice, setNotice] = useState('');
-  // Activation links use a real /activate URL; other screens use simple tabs.
+  // Activation and reset links use real URLs; other screens use simple tabs.
   const [activation, setActivation] = useState(() => {
-    if (window.location.pathname !== '/activate') return null;
+    const path = window.location.pathname;
+    if (path !== '/activate' && path !== '/reset-password') return null;
     const params = new URLSearchParams(window.location.search);
-    return { userId: params.get('userId') || '', token: params.get('token') || '' };
+    return { userId: params.get('userId') || '', token: params.get('token') || '', reset: path === '/reset-password' };
   });
 
   const endSession = useCallback((message = '') => {
@@ -62,8 +63,8 @@ export default function App() {
 
   function finishActivation() {
     window.history.replaceState({}, '', '/');
+    setNotice(activation.reset ? 'Password changed. You can now sign in.' : 'Account activated. You can now sign in.');
     setActivation(null);
-    setNotice('Account activated. You can now sign in.');
   }
 
   const isAdmin = !checking && session?.user.roles.includes('Admin');

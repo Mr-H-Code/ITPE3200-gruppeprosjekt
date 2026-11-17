@@ -53,6 +53,20 @@ public class AuthController : ControllerBase
         return NoContent();
     }
 
+    [AllowAnonymous]
+    [EnableRateLimiting("authentication")]
+    [HttpPost("reset-password")]
+    [EndpointSummary("Sets a new password using a single-use reset token from an administrator")]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest)]
+    public async Task<IActionResult> ResetPassword(
+        ActivateStudentDto input, [FromServices] IStudentAccountService accounts,
+        CancellationToken cancellationToken)
+    {
+        await accounts.ResetPassword(input, cancellationToken);
+        return NoContent();
+    }
+
     [Authorize]
     [HttpGet("me")]
     [EndpointSummary("Returns identity claims from the current JWT")]
