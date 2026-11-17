@@ -126,8 +126,8 @@ function Chat({ api, id }) {
     </ActionForm>}
     <ActionForm reset success="Message sent." onSubmit={async values => {
       const message = await api(`/api/sessions/${id}/messages`, { method: 'POST', body: values });
-      // Jump to the new message even when the history contains more than 100.
-      setAfterId(message.id - 1);
+      // Keep the current page when the new message fits; only jump when the page is full.
+      if ((messages.data?.length ?? 0) >= 100) setAfterId(message.id - 1);
       messages.reload();
     }}>
       <label>New message<textarea name="content" required maxLength={1000} /></label>
