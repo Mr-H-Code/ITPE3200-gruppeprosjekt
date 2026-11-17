@@ -22,7 +22,7 @@ public sealed class SessionService(ApplicationDbContext db, BookingClock clock) 
             throw StudyRoomPolicy.Invalid("invalid_filter", "Check the subject, room, floor, date range and free seats.");
 
         var now = clock.Now;
-        var query = Related().AsNoTracking().Where(s => s.EndTime > now && s.AllowParticipants > 0);
+        var query = Related().AsNoTracking().Where(s => s.EndTime > now && s.AllowParticipants > 0 && s.Room.IsAvailable);
         if (!string.IsNullOrWhiteSpace(filters.Subject))
         {
             var subject = filters.Subject.Trim().ToLower();
@@ -43,8 +43,7 @@ public sealed class SessionService(ApplicationDbContext db, BookingClock clock) 
         if (filters.MinFreeSeats.HasValue)
         {
             var seats = filters.MinFreeSeats.Value;
-            query = query.Where(s => s.Room.IsAvailable && s.AllowParticipants > 0 &&
-                s.Room.Capacity - 1 - s.Participants.Count >= seats);
+            query = query.Where(s => s.Room.Capacity - 1 - s.Participants.Count >= seats);
         }
         var sessions = await query.OrderBy(s => s.StartTime).ThenBy(s => s.StudySessionId)
             .Skip(skip).Take(pageSize).ToListAsync(ct);

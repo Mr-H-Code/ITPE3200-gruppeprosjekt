@@ -11,7 +11,7 @@ public sealed record InitialAdminDto
     [Required, StringLength(128, MinimumLength = 15)]
     public string Password { get; init; } = string.Empty;
 
-    [Required, StringLength(128), Compare(nameof(Password))]
+    [Required, StringLength(128), Compare(nameof(Password), ErrorMessage = "The passwords do not match.")]
     public string ConfirmPassword { get; init; } = string.Empty;
 
     [Required, StringLength(256)]
