@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import { query } from './api.js';
 import { ActionForm, LoadState, Pager, SessionTime, useData } from './ui.jsx';
 
@@ -69,7 +69,27 @@ function MyGroups({ api }) {
   </section>;
 }
 
-function SessionDetails({ api, id, onChanged, onClose }) {
+function SessionDetails({ api: baseApi, id, onChanged, onClose }) {
+  const [deleted, setDeleted] = useState(false);
+  const onChangedRef = useRef(onChanged);
+  const deletedRef = useRef(false);
+  onChangedRef.current = onChanged;
+  // A 404 from any session call means the owner cancelled the booking while this panel was open.
+  const api = useCallback(async (path, options) => {
+    try {
+      return await baseApi(path, options);
+    } catch (error) {
+      if (error.status === 404 && !deletedRef.current) {
+        const gone = await baseApi(`/api/sessions/${id}`, { cache: 'no-store' }).then(() => false, check => check.status === 404);
+        if (gone) {
+          deletedRef.current = true;
+          setDeleted(true);
+          onChangedRef.current();
+        }
+      }
+      throw error;
+    }
+  }, [baseApi, id]);
   const resource = useData(api, `/api/sessions/${id}`);
   const session = resource.data;
   async function membership(method) {
@@ -77,6 +97,10 @@ function SessionDetails({ api, id, onChanged, onClose }) {
     resource.reload();
     onChanged();
   }
+  if (deleted) return <div className="panel session-detail">
+    <div className="toolbar"><h3>Session details</h3><button className="secondary" onClick={onClose}>Close details</button></div>
+    <p role="alert" className="error">This study group no longer exists. The owner may have cancelled the booking.</p>
+  </div>;
   return <div className="panel session-detail">
     <div className="toolbar"><h3>Session details</h3><button className="secondary" onClick={onClose}>Close details</button></div>
     <LoadState resource={resource} />
