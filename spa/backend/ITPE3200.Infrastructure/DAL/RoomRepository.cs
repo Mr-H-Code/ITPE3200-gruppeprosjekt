@@ -119,7 +119,12 @@ public class RoomRepository : IRoomRepository
             throw StudyRoomPolicy.Conflict("room_too_small",
                 "The room must hold the owner and participants of its upcoming sessions.");
 
-        room.Name = input.Name.Trim();
+        var name = input.Name.Trim();
+        var lowerName = name.ToLower();
+        if (await _db.Rooms.AnyAsync(r => r.Name.ToLower() == lowerName && r.RoomId != (id ?? 0), cancellationToken))
+            throw StudyRoomPolicy.Conflict("room_name_taken", $"A room named {name} already exists.");
+
+        room.Name = name;
         room.Floor = input.Floor;
         room.Capacity = input.Capacity;
         room.IsAvailable = input.IsAvailable;

@@ -22,12 +22,11 @@ public sealed class SessionService(ApplicationDbContext db, BookingClock clock) 
             throw StudyRoomPolicy.Invalid("invalid_filter", "Check the subject, room, floor, date range and free seats.");
 
         var now = clock.Now;
-        var query = Related().AsNoTracking().Where(s => s.EndTime > now &&
-            (s.AllowParticipants > 0 || s.CreatedByUserId == userId || s.Participants.Any(p => p.UserId == userId)));
+        var query = Related().AsNoTracking().Where(s => s.EndTime > now && s.AllowParticipants > 0 && s.Room.IsAvailable);
         if (!string.IsNullOrWhiteSpace(filters.Subject))
         {
-            var subject = filters.Subject.Trim();
-            query = query.Where(s => s.Subject.Contains(subject));
+            var subject = filters.Subject.Trim().ToLower();
+            query = query.Where(s => s.Subject.ToLower().Contains(subject));
         }
         if (filters.RoomId.HasValue) query = query.Where(s => s.RoomId == filters.RoomId.Value);
         if (filters.Floor.HasValue) query = query.Where(s => s.Room.Floor == filters.Floor.Value);
@@ -44,8 +43,7 @@ public sealed class SessionService(ApplicationDbContext db, BookingClock clock) 
         if (filters.MinFreeSeats.HasValue)
         {
             var seats = filters.MinFreeSeats.Value;
-            query = query.Where(s => s.Room.IsAvailable && s.AllowParticipants > 0 &&
-                s.Room.Capacity - 1 - s.Participants.Count >= seats);
+            query = query.Where(s => s.Room.Capacity - 1 - s.Participants.Count >= seats);
         }
         var sessions = await query.OrderBy(s => s.StartTime).ThenBy(s => s.StudySessionId)
             .Skip(skip).Take(pageSize).ToListAsync(ct);
@@ -58,6 +56,18 @@ public sealed class SessionService(ApplicationDbContext db, BookingClock clock) 
             (s.AllowParticipants > 0 || s.CreatedByUserId == userId || s.Participants.Any(p => p.UserId == userId)), ct)
             ?? throw StudyRoomPolicy.Missing();
         return Summary(session, userId);
+    }
+
+    public async Task<IReadOnlyList<SessionSummary>> Mine(string userId, int page, int pageSize, CancellationToken ct)
+    {
+        var skip = StudyRoomPolicy.Skip(page, pageSize);
+        var now = clock.Now;
+        var sessions = await Related().AsNoTracking()
+            .Where(s => s.CreatedByUserId == userId || s.Participants.Any(p => p.UserId == userId))
+            .OrderByDescending(s => s.EndTime > now)
+            .ThenBy(s => s.StartTime).ThenBy(s => s.StudySessionId)
+            .Skip(skip).Take(pageSize).ToListAsync(ct);
+        return sessions.Select(s => Summary(s, userId)).ToArray();
     }
 
     public async Task<IReadOnlyList<SessionSummary>> Browse(string userId, int page, int pageSize, CancellationToken ct)

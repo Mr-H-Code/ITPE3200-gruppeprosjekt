@@ -10,7 +10,7 @@ function Students({ api }) {
   const [activation, setActivation] = useState(null);
   return <div className="panel">
     <h3>Student accounts</h3>
-    <p>Create a student account or replace a pending student's activation link.</p>
+    <p>Create a student account, replace a pending student's activation link, or manage existing students.</p>
     <ActionForm reset onSubmit={async values => {
       setActivation(null);
       const result = await api('/api/admin/students', { method: 'POST', body: values });
@@ -21,12 +21,29 @@ function Students({ api }) {
       <button type="submit">Issue activation link</button>
     </ActionForm>
     {activation && <div className="activation-link">
-      <p>Share this private link with {activation.email}. It expires after one hour.</p>
+      <p>Share this private {activation.reset ? 'password reset link' : 'link'} with {activation.email}. It expires after one hour.</p>
       <a href={activation.activationUrl}>{activation.activationUrl}</a>
     </div>}
     <LoadState resource={students} />
-    <ul>{students.data?.map(student => <li key={student.userId}>
-      {student.email} · {student.suspended ? 'Suspended' : student.activated ? 'Active' : 'Pending activation'}
+    <ul className="student-list">{students.data?.map(student => <li key={student.userId}>
+      <span>{student.email} · {student.suspended ? 'Suspended' : student.activated ? 'Active' : 'Pending activation'}</span>
+      <div className="toolbar">
+        {student.activated && !student.suspended && <ActionForm onSubmit={async () => {
+          setActivation(null);
+          const result = await api(`/api/admin/students/${student.userId}/reset-link`, { method: 'POST' });
+          setActivation({ ...result, reset: true });
+        }}><button className="secondary" type="submit">Issue reset link</button></ActionForm>}
+        {student.suspended ? <ActionForm onSubmit={async () => {
+          await api(`/api/admin/students/${student.userId}/reactivate`, { method: 'POST' });
+          students.reload();
+        }}><button className="secondary" type="submit">Reactivate</button></ActionForm> :
+          <ActionForm onSubmit={async () => {
+            if (!window.confirm(`Suspend ${student.email}? They will be signed out and cannot sign in until reactivated.`)) return;
+            await api(`/api/admin/students/${student.userId}/suspend`, { method: 'POST' });
+            if (activation?.userId === student.userId) setActivation(null);
+            students.reload();
+          }}><button className="danger" type="submit">Suspend</button></ActionForm>}
+      </div>
     </li>)}</ul>
   </div>;
 }
@@ -62,6 +79,7 @@ function ManagedRooms({ api }) {
       <p><strong>{room.name}</strong> · ID {room.roomId} · Floor {room.floor} · {room.capacity} seats · {room.isAvailable ? 'Enabled' : 'Disabled'}</p>
       <div className="toolbar"><button className="secondary" onClick={() => setEditing(room)}>Edit room</button>
         <ActionForm onSubmit={async () => {
+          if (!window.confirm(`Delete room ${room.name}? This cannot be undone.`)) return;
           await api(`/api/rooms/${room.roomId}`, { method: 'DELETE' });
           if (editing?.roomId === room.roomId) clearEditor();
           rooms.reload();

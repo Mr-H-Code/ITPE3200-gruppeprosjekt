@@ -49,6 +49,8 @@ textarea { min-height: 90px; resize: vertical; }
 .chat { border-top: 1px solid #d7ded4; margin-top: 1.5rem; padding-top: 0.5rem; }
 .messages { list-style: none; padding: 0; }
 .messages li, .room-list article { border-bottom: 1px solid #d7ded4; padding: 1rem 0; }
+.student-list { list-style: none; padding: 0; }
+.student-list li { display: flex; justify-content: space-between; align-items: center; gap: 0.75rem; flex-wrap: wrap; border-bottom: 1px solid #d7ded4; padding: 0.75rem 0; }
 time { display: block; color: #56675f; font-size: 0.8rem; }
 .message-content { white-space: pre-wrap; overflow-wrap: anywhere; }
 .activation-link { margin: 1rem 0; overflow-wrap: anywhere; }

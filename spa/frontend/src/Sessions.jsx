@@ -1,14 +1,26 @@
-import { useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import { query } from './api.js';
 import { ActionForm, LoadState, Pager, SessionTime, useData } from './ui.jsx';
 
-export function Sessions({ api }) {
+export function Groups({ api }) {
+  const [view, setView] = useState('open');
+  return <div>
+    <nav aria-label="Study group views">
+      <button aria-current={view === 'open' ? 'page' : undefined} onClick={() => setView('open')}>Open groups</button>
+      <button aria-current={view === 'mine' ? 'page' : undefined} onClick={() => setView('mine')}>My groups</button>
+    </nav>
+    {view === 'open' ? <OpenGroups api={api} /> : <MyGroups api={api} />}
+  </div>;
+}
+
+function OpenGroups({ api }) {
   const [filters, setFilters] = useState('');
   const [page, setPage] = useState(1);
   const [selected, setSelected] = useState(null);
   const sessions = useData(api, `/api/sessions?page=${page}&pageSize=50&${filters}`);
   return <section>
-    <div className="toolbar"><h2>Study sessions</h2><button className="secondary" onClick={sessions.reload}>Refresh sessions</button></div>
+    <div className="toolbar"><h2>Open study groups</h2><button type="button" className="secondary" disabled={sessions.loading} onClick={sessions.reload}>{sessions.loading ? 'Refreshing…' : 'Refresh groups'}</button></div>
+    <p>Join a session that's already booked, or start your own.</p>
     <div className="panel"><ActionForm onSubmit={values => { setFilters(query(values)); setPage(1); sessions.reload(); }}>
       <div className="form-grid">
         <label>Subject<input name="subject" maxLength={100} /></label>
@@ -26,20 +38,70 @@ export function Sessions({ api }) {
       <h3>{session.title}</h3><p>{session.subject} · {session.room.name}</p>
       <p><SessionTime item={session} /></p>
       <p>{session.memberCount}/{session.room.capacity} seats occupied · {session.isOwner ? 'Your session' : session.isMember ? 'Joined' : session.isFull ? 'Full' : 'Open'}</p>
-      <button onClick={() => setSelected(session.id)}>View session</button>
+      {session.isMember ? <button onClick={() => setSelected(session.id)}>Open chat</button> : session.isFull ?
+        <button disabled>Full</button> :
+        <ActionForm onSubmit={async () => {
+          await api(`/api/sessions/${session.id}/participants`, { method: 'POST' });
+          sessions.reload();
+          setSelected(session.id);
+        }}><button type="submit">Join</button></ActionForm>}
     </article>)}</div>
     {sessions.data && <Pager page={page} count={sessions.data.length} onChange={setPage} />}
   </section>;
 }
 
-function SessionDetails({ api, id, onChanged, onClose }) {
+function MyGroups({ api }) {
+  const [page, setPage] = useState(1);
+  const [selected, setSelected] = useState(null);
+  const groups = useData(api, `/api/sessions/mine?page=${page}&pageSize=50`);
+  return <section>
+    <div className="toolbar"><h2>My study groups</h2><button type="button" className="secondary" disabled={groups.loading} onClick={groups.reload}>{groups.loading ? 'Refreshing…' : 'Refresh groups'}</button></div>
+    <p>Sessions you own or have joined, including private and completed groups.</p>
+    {selected && <SessionDetails key={selected} api={api} id={selected} onChanged={groups.reload} onClose={() => setSelected(null)} />}
+    <LoadState resource={groups} />
+    <div className="cards">{groups.data?.map(session => <article className="panel" key={session.id}>
+      <h3>{session.title}</h3><p>{session.subject} · {session.room.name}</p>
+      <p><SessionTime item={session} /></p>
+      <p>{session.memberCount}/{session.room.capacity} seats occupied · {session.isOwner ? 'Owner' : 'Participant'} · {session.allowParticipants ? 'Open' : 'Private'}</p>
+      <button onClick={() => setSelected(session.id)}>View session</button>
+    </article>)}</div>
+    {groups.data && <Pager page={page} count={groups.data.length} onChange={setPage} />}
+  </section>;
+}
+
+function SessionDetails({ api: baseApi, id, onChanged, onClose }) {
+  const [deleted, setDeleted] = useState(false);
+  const onChangedRef = useRef(onChanged);
+  const deletedRef = useRef(false);
+  onChangedRef.current = onChanged;
+  // A 404 from any session call means the owner cancelled the booking while this panel was open.
+  const api = useCallback(async (path, options) => {
+    try {
+      return await baseApi(path, options);
+    } catch (error) {
+      if (error.status === 404 && !deletedRef.current) {
+        const gone = await baseApi(`/api/sessions/${id}`, { cache: 'no-store' }).then(() => false, check => check.status === 404);
+        if (gone) {
+          deletedRef.current = true;
+          setDeleted(true);
+          onChangedRef.current();
+        }
+      }
+      throw error;
+    }
+  }, [baseApi, id]);
   const resource = useData(api, `/api/sessions/${id}`);
   const session = resource.data;
   async function membership(method) {
+    if (method === 'DELETE' && !window.confirm(`Leave ${session.title}? You will lose access to the group chat.`)) return;
     await api(`/api/sessions/${id}/participants${method === 'DELETE' ? '/me' : ''}`, { method });
     resource.reload();
     onChanged();
   }
+  if (deleted) return <div className="panel session-detail">
+    <div className="toolbar"><h3>Session details</h3><button className="secondary" onClick={onClose}>Close details</button></div>
+    <p role="alert" className="error">This study group no longer exists. The owner may have cancelled the booking.</p>
+  </div>;
   return <div className="panel session-detail">
     <div className="toolbar"><h3>Session details</h3><button className="secondary" onClick={onClose}>Close details</button></div>
     <LoadState resource={resource} />
@@ -69,6 +131,7 @@ function Chat({ api, id }) {
       {message.isMine && <div className="toolbar">
         <button className="secondary" onClick={() => setEditing(message)}>Edit message</button>
         <ActionForm onSubmit={async () => {
+          if (!window.confirm('Delete this message? This cannot be undone.')) return;
           await api(`/api/sessions/${id}/messages/${message.id}`, { method: 'DELETE' });
           if (editing?.id === message.id) setEditing(null);
           messages.reload();
@@ -89,8 +152,8 @@ function Chat({ api, id }) {
     </ActionForm>}
     <ActionForm reset success="Message sent." onSubmit={async values => {
       const message = await api(`/api/sessions/${id}/messages`, { method: 'POST', body: values });
-      // Jump to the new message even when the history contains more than 100.
-      setAfterId(message.id - 1);
+      // Keep the current page when the new message fits; only jump when the page is full.
+      if ((messages.data?.length ?? 0) >= 100) setAfterId(message.id - 1);
       messages.reload();
     }}>
       <label>New message<textarea name="content" required maxLength={1000} /></label>

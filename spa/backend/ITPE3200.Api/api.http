@@ -84,6 +84,11 @@ GET {{baseUrl}}/api/rooms/search?date=2026-12-01
 Authorization: Bearer {{token}}
 Accept: application/json
 
+### List sessions owned by or joined by the current user, including completed sessions
+GET {{baseUrl}}/api/sessions/mine?page=1&pageSize=50
+Authorization: Bearer {{token}}
+Accept: application/json
+
 ### Admin: list students (200; student token gives 403)
 GET {{baseUrl}}/api/admin/students
 Authorization: Bearer {{token}}
@@ -107,6 +112,29 @@ Content-Type: application/json
   "password": "{{studentPassword}}",
   "confirmPassword": "{{studentPassword}}"
 }
+
+### Admin: issue a password reset link for an activated student (200; pending or suspended gives 409)
+POST {{baseUrl}}/api/admin/students/{{studentId}}/reset-link
+Authorization: Bearer {{token}}
+
+### Reset password: take userId and URL-decoded token from the reset link (204, repeat gives 400)
+POST {{baseUrl}}/api/auth/reset-password
+Content-Type: application/json
+
+{
+  "userId": "{{studentId}}",
+  "token": "{{resetToken}}",
+  "password": "{{studentPassword}}",
+  "confirmPassword": "{{studentPassword}}"
+}
+
+### Admin: suspend a student and end their sessions (204; unknown or admin ID gives 404)
+POST {{baseUrl}}/api/admin/students/{{studentId}}/suspend
+Authorization: Bearer {{token}}
+
+### Admin: reactivate a suspended student (204)
+POST {{baseUrl}}/api/admin/students/{{studentId}}/reactivate
+Authorization: Bearer {{token}}
 
 ### Student login (200 only after activation)
 POST {{baseUrl}}/api/auth/login

@@ -3,7 +3,7 @@ import { query } from './api.js';
 import { ActionForm, LoadState, Pager, SessionTime, Slots, useData } from './ui.jsx';
 
 // The same fields serve creation and editing; the server owns IDs and dates.
-function BookingForm({ api, rooms, booking, roomId, onSaved }) {
+function BookingForm({ api, rooms, booking, roomId, date, timeSlot, onSaved }) {
   async function save(values) {
     const body = {
       ...values,
@@ -22,8 +22,8 @@ function BookingForm({ api, rooms, booking, roomId, onSaved }) {
         <option key={room.roomId} value={room.roomId}>{room.name} · {room.capacity} seats{!room.isAvailable ? ' (disabled)' : ''}</option>)}
     </select></label>
     <div className="form-grid">
-      <label>Date<input name="date" type="date" defaultValue={booking?.date || ''} required /></label>
-      <label>Time slot<Slots value={booking?.timeSlot || 1} /></label>
+      <label>Date<input name="date" type="date" defaultValue={booking?.date || date || ''} required /></label>
+      <label>Time slot<Slots value={booking?.timeSlot || timeSlot || 1} /></label>
       <label>Subject<input name="subject" defaultValue={booking?.subject || ''} required maxLength={100} /></label>
       <label>Topic<input name="topic" defaultValue={booking?.topic || ''} required maxLength={100} /></label>
     </div>
@@ -36,6 +36,7 @@ function BookingForm({ api, rooms, booking, roomId, onSaved }) {
 export function Rooms({ api, onBooked }) {
   const [path, setPath] = useState('/api/rooms/search?pageSize=100');
   const [selected, setSelected] = useState(null);
+  const [slot, setSlot] = useState({});
   const rooms = useData(api, path);
   return <section>
     <h2>Find a room</h2>
@@ -43,6 +44,7 @@ export function Rooms({ api, onBooked }) {
     <div className="panel"><ActionForm onSubmit={values => {
       if (Boolean(values.date) !== Boolean(values.timeSlot)) throw new Error('Choose both a date and time slot, or leave both empty.');
       setPath(`/api/rooms/search?${query({ ...values, pageSize: 100 })}`);
+      setSlot({ date: values.date, timeSlot: Number(values.timeSlot) || undefined });
       rooms.reload();
       setSelected(null);
     }}>
@@ -57,7 +59,7 @@ export function Rooms({ api, onBooked }) {
     </ActionForm></div>
     {selected && <div className="panel" key={selected.roomId}>
       <div className="toolbar"><h3>Book {selected.name}</h3><button className="secondary" onClick={() => setSelected(null)}>Close booking form</button></div>
-      <BookingForm api={api} rooms={[selected]} roomId={selected.roomId} onSaved={onBooked} />
+      <BookingForm api={api} rooms={[selected]} roomId={selected.roomId} date={slot.date} timeSlot={slot.timeSlot} onSaved={onBooked} />
     </div>}
     <LoadState resource={rooms} />
     <div className="cards">{rooms.data?.map(room => <article className="panel" key={room.roomId}>
@@ -88,6 +90,12 @@ export function Bookings({ api }) {
       <div className="toolbar">
         <button className="secondary" onClick={() => setEditing(booking)}>Edit booking</button>
         <ActionForm onSubmit={async () => {
+          const session = await api(`/api/sessions/${booking.sessionId}`);
+          const otherParticipants = Math.max(0, session.memberCount - 1);
+          const impact = otherParticipants > 0
+            ? `${otherParticipants} other ${otherParticipants === 1 ? 'participant' : 'participants'} will lose access to the group.`
+            : 'No other participants are currently in the group.';
+          if (!window.confirm(`Cancel ${booking.topic}?\n\n${impact}\nThe group and its chat will also be deleted.`)) return;
           await api(`/api/bookings/${booking.id}`, { method: 'DELETE' });
           if (editing?.id === booking.id) setEditing(null);
           bookings.reload();

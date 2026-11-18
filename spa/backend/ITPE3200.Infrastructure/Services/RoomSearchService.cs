@@ -19,8 +19,8 @@ public sealed class RoomSearchService(ApplicationDbContext db) : IRoomSearchServ
         if (search.Floor.HasValue) query = query.Where(r => r.Floor == search.Floor.Value);
         if (!string.IsNullOrWhiteSpace(search.Name))
         {
-            var name = search.Name.Trim();
-            query = query.Where(r => r.Name.Contains(name));
+            var name = search.Name.Trim().ToLower();
+            query = query.Where(r => r.Name.ToLower().Contains(name));
         }
         if (search.Date is { } date && search.TimeSlot is { } slot)
         {

@@ -5,6 +5,7 @@ namespace ITPE3200.Infrastructure.Services;
 public interface ISessionService
 {
     Task<IReadOnlyList<SessionSummary>> Search(string userId, SessionSearch filters, int page, int pageSize, CancellationToken ct);
+    Task<IReadOnlyList<SessionSummary>> Mine(string userId, int page, int pageSize, CancellationToken ct);
     Task<SessionSummary> Get(string userId, int id, CancellationToken ct);
     Task<SessionSummary> Join(string userId, int id, CancellationToken ct);
     Task Leave(string userId, int id, CancellationToken ct);
