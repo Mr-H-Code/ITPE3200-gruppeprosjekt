@@ -186,6 +186,105 @@ public sealed partial class BookingMvpTests
         Assert.Contains("href=\"/StudyRooms/Booking\"", html);
     }
 
+    [Fact]
+    public async Task Student_can_create_read_update_and_delete_own_session_messages()
+    {
+        await using var factory = new SecurityWebApplicationFactory();
+        using var owner = await SignInAsync(factory);
+        using var other = await SignInAsync(factory, "other@example.test");
+
+        int sessionId;
+        await using (var scope = factory.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+            var ownerUser = await db.Users.SingleAsync(user => user.Email == Email);
+            var otherUser = await db.Users.SingleAsync(user => user.Email == "other@example.test");
+            var session = new StudySession
+            {
+                Title = "CRUD chat",
+                Subject = "ITPE3200",
+                RoomId = (await db.Rooms.FirstAsync()).RoomId,
+                CreatedByUserId = ownerUser.Id,
+                StartTime = DateTime.Now.AddDays(1),
+                EndTime = DateTime.Now.AddDays(1).AddHours(2),
+                AllowParticipants = 1,
+                Participants =
+                [
+                    new SessionParticipant { UserId = otherUser.Id }
+                ]
+            };
+            db.StudySessions.Add(session);
+            await db.SaveChangesAsync();
+            sessionId = session.StudySessionId;
+        }
+
+        var chat = await owner.GetStringAsync($"/StudyRooms/Chat/{sessionId}");
+        using var created = await owner.PostAsync($"/StudyRooms/Chat/{sessionId}",
+            new FormUrlEncodedContent(new Dictionary<string, string>
+            {
+                ["Content"] = "Original message",
+                ["__RequestVerificationToken"] = ReadAntiforgeryToken(chat)
+            }));
+        Assert.Equal($"/StudyRooms/Chat/{sessionId}", created.Headers.Location?.OriginalString);
+
+        int messageId;
+        await using (var scope = factory.Services.CreateAsyncScope())
+        {
+            var message = await scope.ServiceProvider.GetRequiredService<ApplicationDbContext>()
+                .SessionMessages.SingleAsync();
+            messageId = message.SessionMessageId;
+            Assert.Equal("Original message", message.Content);
+        }
+
+        var listing = await owner.GetStringAsync($"/StudyRooms/Chat/{sessionId}");
+        Assert.Contains("Original message", listing);
+        Assert.Contains($"/StudyRooms/EditMessage/{messageId}", listing);
+        Assert.Contains($"/StudyRooms/DeleteMessage/{messageId}", listing);
+
+        var edit = await owner.GetStringAsync($"/StudyRooms/EditMessage/{messageId}");
+        Assert.Contains("Original message", edit);
+        using var updated = await owner.PostAsync($"/StudyRooms/EditMessage/{messageId}",
+            new FormUrlEncodedContent(new Dictionary<string, string>
+            {
+                ["Content"] = "Updated message",
+                ["__RequestVerificationToken"] = ReadAntiforgeryToken(edit)
+            }));
+        Assert.Equal($"/StudyRooms/Chat/{sessionId}", updated.Headers.Location?.OriginalString);
+
+        var otherChat = await other.GetStringAsync($"/StudyRooms/Chat/{sessionId}");
+        Assert.DoesNotContain($"/StudyRooms/EditMessage/{messageId}", otherChat);
+        using var deniedEditPage = await other.GetAsync($"/StudyRooms/EditMessage/{messageId}");
+        Assert.Equal(HttpStatusCode.NotFound, deniedEditPage.StatusCode);
+        using var deniedDeletePage = await other.GetAsync($"/StudyRooms/DeleteMessage/{messageId}");
+        Assert.Equal(HttpStatusCode.NotFound, deniedDeletePage.StatusCode);
+        using var deniedUpdate = await other.PostAsync($"/StudyRooms/EditMessage/{messageId}",
+            new FormUrlEncodedContent(new Dictionary<string, string>
+            {
+                ["Content"] = "Forged update",
+                ["__RequestVerificationToken"] = ReadAntiforgeryToken(otherChat)
+            }));
+        Assert.Equal(HttpStatusCode.NotFound, deniedUpdate.StatusCode);
+        using var deniedDelete = await other.PostAsync($"/StudyRooms/DeleteMessage/{messageId}",
+            new FormUrlEncodedContent(new Dictionary<string, string>
+            {
+                ["__RequestVerificationToken"] = ReadAntiforgeryToken(otherChat)
+            }));
+        Assert.Equal(HttpStatusCode.NotFound, deniedDelete.StatusCode);
+
+        var delete = await owner.GetStringAsync($"/StudyRooms/DeleteMessage/{messageId}");
+        Assert.Contains("Updated message", delete);
+        using var deleted = await owner.PostAsync($"/StudyRooms/DeleteMessage/{messageId}",
+            new FormUrlEncodedContent(new Dictionary<string, string>
+            {
+                ["__RequestVerificationToken"] = ReadAntiforgeryToken(delete)
+            }));
+        Assert.Equal($"/StudyRooms/Chat/{sessionId}", deleted.Headers.Location?.OriginalString);
+
+        await using (var scope = factory.Services.CreateAsyncScope())
+            Assert.Empty(await scope.ServiceProvider.GetRequiredService<ApplicationDbContext>()
+                .SessionMessages.ToListAsync());
+    }
+
     [Theory]
     [InlineData("full", "This study session is full. Choose another group.")]
     [InlineData("private", "This study session is no longer open for participants. Choose another group.")]

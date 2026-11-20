@@ -57,6 +57,22 @@ public class SessionMessageRepository : ISessionMessageRepository
         }
     }
 
+    public async Task<SessionMessage?> GetOwnedById(string userId, int id)
+    {
+        try
+        {
+            return await OwnedMessages(userId).AsNoTracking()
+                .SingleOrDefaultAsync(message => message.SessionMessageId == id);
+        }
+        catch (Exception e)
+        {
+            _logger.LogError(e,
+                "[SessionMessageRepository] owned message lookup failed for SessionMessageId {SessionMessageId:0000}.",
+                id);
+            return null;
+        }
+    }
+
     public async Task<bool> Create(SessionMessage message)
     {
         try
@@ -108,4 +124,58 @@ public class SessionMessageRepository : ISessionMessageRepository
             return false;
         }
     }
+
+    public async Task<SessionMessageMutationStatus> UpdateOwned(
+        string userId, int id, string content)
+    {
+        try
+        {
+            var message = await OwnedMessages(userId)
+                .SingleOrDefaultAsync(item => item.SessionMessageId == id);
+            if (message is null)
+                return SessionMessageMutationStatus.NotFound;
+
+            message.Content = content;
+            await _db.SaveChangesAsync();
+            return SessionMessageMutationStatus.Changed;
+        }
+        catch (Exception e)
+        {
+            _logger.LogError(e,
+                "[SessionMessageRepository] owned message update failed for SessionMessageId {SessionMessageId:0000}.",
+                id);
+            _db.ChangeTracker.Clear();
+            return SessionMessageMutationStatus.Failed;
+        }
+    }
+
+    public async Task<SessionMessageMutationStatus> DeleteOwned(string userId, int id)
+    {
+        try
+        {
+            var message = await OwnedMessages(userId)
+                .SingleOrDefaultAsync(item => item.SessionMessageId == id);
+            if (message is null)
+                return SessionMessageMutationStatus.NotFound;
+
+            _db.SessionMessages.Remove(message);
+            await _db.SaveChangesAsync();
+            return SessionMessageMutationStatus.Changed;
+        }
+        catch (Exception e)
+        {
+            _logger.LogError(e,
+                "[SessionMessageRepository] owned message deletion failed for SessionMessageId {SessionMessageId:0000}.",
+                id);
+            _db.ChangeTracker.Clear();
+            return SessionMessageMutationStatus.Failed;
+        }
+    }
+
+    private IQueryable<SessionMessage> OwnedMessages(string userId) =>
+        _db.SessionMessages.Where(message =>
+            message.UserId == userId &&
+            (message.StudySession.CreatedByUserId == userId ||
+             message.StudySession.Participants.Any(participant =>
+                 participant.UserId == userId)));
 }
