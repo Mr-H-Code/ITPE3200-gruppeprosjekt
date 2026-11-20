@@ -1,6 +1,6 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { query } from './api.js';
-import { ActionForm, LoadState, Pager, SessionTime, Slots, useData } from './ui.jsx';
+import { ActionForm, LoadState, Pager, SessionTime, Slots, useData, useReveal } from './ui.jsx';
 
 // The same fields serve creation and editing; the server owns IDs and dates.
 function BookingForm({ api, rooms, booking, roomId, date, timeSlot, onSaved }) {
@@ -37,7 +37,9 @@ export function Rooms({ api, onBooked }) {
   const [path, setPath] = useState('/api/rooms/search?pageSize=100');
   const [selected, setSelected] = useState(null);
   const [slot, setSlot] = useState({});
+  const bookingPanelRef = useRef(null);
   const rooms = useData(api, path);
+  useReveal(bookingPanelRef, selected?.roomId);
   return <section>
     <h2>Find a room</h2>
     <p>Search for a space, then choose a date and time to book it.</p>
@@ -57,8 +59,8 @@ export function Rooms({ api, onBooked }) {
       </div>
       <button type="submit">Search rooms</button>
     </ActionForm></div>
-    {selected && <div className="panel" key={selected.roomId}>
-      <div className="toolbar"><h3>Book {selected.name}</h3><button className="secondary" onClick={() => setSelected(null)}>Close booking form</button></div>
+    {selected && <div className="panel" key={selected.roomId} ref={bookingPanelRef}>
+      <div className="toolbar"><h3 tabIndex="-1" data-reveal-focus>Book {selected.name}</h3><button className="secondary" onClick={() => setSelected(null)}>Close booking form</button></div>
       <BookingForm api={api} rooms={[selected]} roomId={selected.roomId} date={slot.date} timeSlot={slot.timeSlot} onSaved={onBooked} />
     </div>}
     <LoadState resource={rooms} />
@@ -73,13 +75,15 @@ export function Rooms({ api, onBooked }) {
 export function Bookings({ api }) {
   const [page, setPage] = useState(1);
   const [editing, setEditing] = useState(null);
+  const editorRef = useRef(null);
   const bookings = useData(api, `/api/bookings?page=${page}&pageSize=50`);
   const rooms = useData(api, '/api/rooms');
+  useReveal(editorRef, editing?.id);
   return <section>
     <div className="toolbar"><h2>My bookings</h2><button className="secondary" onClick={bookings.reload}>Refresh bookings</button></div>
     <LoadState resource={bookings} />
-    {editing && <div className="panel" key={editing.id}>
-      <h3>Edit booking</h3><LoadState resource={rooms} />
+    {editing && <div className="panel" key={editing.id} ref={editorRef}>
+      <h3 tabIndex="-1" data-reveal-focus>Edit booking</h3><LoadState resource={rooms} />
       {rooms.data && <BookingForm api={api} rooms={rooms.data} booking={editing} onSaved={() => { setEditing(null); bookings.reload(); }} />}
       <button className="secondary" onClick={() => setEditing(null)}>Close editor</button>
     </div>}

@@ -1,5 +1,19 @@
 import { useEffect, useState } from 'react';
 
+export function useReveal(ref, trigger) {
+  useEffect(() => {
+    if (!trigger) return;
+    const frame = requestAnimationFrame(() => {
+      const target = ref.current;
+      if (!target) return;
+      const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      target.scrollIntoView({ behavior: reduceMotion ? 'auto' : 'smooth', block: 'start' });
+      target.querySelector('[data-reveal-focus]')?.focus({ preventScroll: true });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [ref, trigger]);
+}
+
 // GET data again when the URL, login token, or refresh counter changes.
 export function useData(api, path) {
   const [data, setData] = useState(null);
