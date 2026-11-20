@@ -1,0 +1,25 @@
+@model ITPE3200.Web.Features.Administration.RoomInput
+
+<div asp-validation-summary="ModelOnly" class="validation-summary-errors" role="alert"></div>
+
+<label asp-for="Name"></label>
+<input asp-for="Name" maxlength="100" />
+<span asp-validation-for="Name" class="field-validation-error"></span>
+
+<div class="row">
+    <div>
+        <label asp-for="Floor"></label>
+        <input asp-for="Floor" type="number" min="0" max="100" />
+        <span asp-validation-for="Floor" class="field-validation-error"></span>
+    </div>
+    <div>
+        <label asp-for="Capacity"></label>
+        <input asp-for="Capacity" type="number" min="1" max="1000" />
+        <span asp-validation-for="Capacity" class="field-validation-error"></span>
+    </div>
+</div>
+
+<label style="display:flex; align-items:center; gap:10px; margin-top:18px; font-size:15px; color:#2A2420">
+    <input asp-for="IsAvailable" />
+    @Html.DisplayNameFor(model => model.IsAvailable)
+</label>
