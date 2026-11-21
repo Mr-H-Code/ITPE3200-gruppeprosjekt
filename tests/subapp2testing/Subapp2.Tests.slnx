@@ -1,3 +1,4 @@
 <Solution>
   <Project Path="ITPE3200.UnitTests/Subapp2.UnitTests.csproj" />
+  <Project Path="ITPE3200.IntegrationTests/Subapp2.IntegrationTests.csproj" />
 </Solution>
