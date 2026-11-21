@@ -1,5 +1,5 @@
-import { useState } from 'react';
-import { ActionForm, LoadState, useData } from './ui.jsx';
+import { useRef, useState } from 'react';
+import { ActionForm, LoadState, useData, useReveal } from './ui.jsx';
 
 export function Admin({ api }) {
   return <section><h2>Administration</h2><Students api={api} /><ManagedRooms api={api} /></section>;
@@ -8,6 +8,8 @@ export function Admin({ api }) {
 function Students({ api }) {
   const students = useData(api, '/api/admin/students');
   const [activation, setActivation] = useState(null);
+  const activationRef = useRef(null);
+  useReveal(activationRef, activation?.activationUrl);
   return <div className="panel">
     <h3>Student accounts</h3>
     <p>Create a student account, replace a pending student's activation link, or manage existing students.</p>
@@ -20,8 +22,8 @@ function Students({ api }) {
       <label>Student email<input name="email" type="email" required maxLength={256} /></label>
       <button type="submit">Issue activation link</button>
     </ActionForm>
-    {activation && <div className="activation-link">
-      <p>Share this private {activation.reset ? 'password reset link' : 'link'} with {activation.email}. It expires after one hour.</p>
+    {activation && <div className="activation-link" ref={activationRef}>
+      <p tabIndex="-1" data-reveal-focus>Share this private {activation.reset ? 'password reset link' : 'link'} with {activation.email}. It expires after one hour.</p>
       <a href={activation.activationUrl}>{activation.activationUrl}</a>
     </div>}
     <LoadState resource={students} />
@@ -52,12 +54,14 @@ function ManagedRooms({ api }) {
   const rooms = useData(api, '/api/rooms');
   const [editing, setEditing] = useState(null);
   const [formVersion, setFormVersion] = useState(0);
+  const editorRef = useRef(null);
+  useReveal(editorRef, editing?.roomId);
   function clearEditor() {
     setEditing(null);
     setFormVersion(value => value + 1);
   }
-  return <div className="panel">
-    <h3>{editing ? `Edit room ${editing.name}` : 'Create a room'}</h3>
+  return <div className="panel" ref={editorRef}>
+    <h3 tabIndex="-1" data-reveal-focus>{editing ? `Edit room ${editing.name}` : 'Create a room'}</h3>
     <ActionForm key={`${editing?.roomId || 'new'}-${formVersion}`} onSubmit={async values => {
       const body = { ...values, floor: Number(values.floor), capacity: Number(values.capacity), isAvailable: values.isAvailable === 'on' };
       await api(editing ? `/api/rooms/${editing.roomId}` : '/api/rooms', { method: editing ? 'PUT' : 'POST', body });

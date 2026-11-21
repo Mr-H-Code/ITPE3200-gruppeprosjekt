@@ -1,0 +1,20 @@
+@model ITPE3200.Core.Rooms.Room
+@{
+    ViewData["Title"] = "Delete room";
+}
+
+<h1>Delete room?</h1>
+<p class="lead">This cannot be undone.</p>
+<div class="card" style="max-width: 620px">
+    <div asp-validation-summary="All" class="validation-summary-errors" role="alert"></div>
+    <div class="summary">
+        <div><span>Name</span>@Model.Name</div>
+        <div><span>Floor</span>@Model.Floor</div>
+        <div><span>Capacity</span>@Model.Capacity</div>
+        <div><span>Status</span>@(Model.IsAvailable ? "Enabled" : "Disabled")</div>
+    </div>
+    <form asp-action="DeleteConfirmed" asp-route-id="@Model.RoomId" method="post" class="actions">
+        <a asp-action="Index" class="btn btn-soft">Keep room</a>
+        <button type="submit" class="btn btn-red">Delete room</button>
+    </form>
+</div>

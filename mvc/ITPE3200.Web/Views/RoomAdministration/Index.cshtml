@@ -1,0 +1,33 @@
+@model IReadOnlyList<ITPE3200.Core.Rooms.Room>
+@{
+    ViewData["Title"] = "Manage rooms";
+}
+
+<h1>Manage rooms</h1>
+<p class="lead">Create and maintain the rooms students can book.</p>
+<p><a asp-action="Create" class="btn btn-main">Create room</a></p>
+
+<div class="rooms">
+    @foreach (var room in Model)
+    {
+        <article class="room">
+            <div class="tile @(room.IsAvailable ? "free" : "busy")">
+                <b>@room.Floor</b>
+                <span>Floor</span>
+            </div>
+            <div class="text">
+                <div class="title">@room.Name</div>
+                <div class="info">@room.Capacity seats · @(room.IsAvailable ? "Enabled" : "Disabled")</div>
+            </div>
+            <div class="actions">
+                <a asp-action="Edit" asp-route-id="@room.RoomId" class="btn btn-soft">Edit</a>
+                <a asp-action="Delete" asp-route-id="@room.RoomId" class="btn btn-red">Delete</a>
+            </div>
+        </article>
+    }
+</div>
+
+@if (Model.Count == 0)
+{
+    <div class="note">No rooms have been created yet.</div>
+}

@@ -25,6 +25,13 @@
                 <div class="chat-msg">
                     <div class="chat-meta"><b>@sender</b> · @message.CreatedAt.ToString("d MMM HH:mm")</div>
                     <div>@message.Content</div>
+                    @if (message.UserId == Model.UserId)
+                    {
+                        <div class="actions" style="justify-content:flex-end; margin-top:6px">
+                            <a asp-action="EditMessage" asp-route-id="@message.SessionMessageId" class="btn btn-soft">Edit</a>
+                            <a asp-action="DeleteMessage" asp-route-id="@message.SessionMessageId" class="btn btn-red">Delete</a>
+                        </div>
+                    }
                 </div>
             }
         }

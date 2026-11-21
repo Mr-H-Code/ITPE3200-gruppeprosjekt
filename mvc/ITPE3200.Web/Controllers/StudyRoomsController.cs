@@ -256,6 +256,88 @@ public sealed class StudyRoomsController(
     }
 
     [HttpGet]
+    public async Task<IActionResult> EditMessage(int id)
+    {
+        var userId = users.GetUserId(User);
+        if (userId is null)
+            return Challenge();
+
+        var message = await messages.GetOwnedById(userId, id);
+        return message is null
+            ? NotFound()
+            : View(new SessionMessageEditViewModel
+            {
+                SessionMessageId = message.SessionMessageId,
+                StudySessionId = message.StudySessionId,
+                Content = message.Content
+            });
+    }
+
+    [HttpPost]
+    public async Task<IActionResult> EditMessage(
+        int id, SessionMessageEditViewModel input)
+    {
+        var userId = users.GetUserId(User);
+        if (userId is null)
+            return Challenge();
+
+        var message = await messages.GetOwnedById(userId, id);
+        if (message is null)
+            return NotFound();
+
+        var form = new SessionMessageEditViewModel
+        {
+            SessionMessageId = id,
+            StudySessionId = message.StudySessionId,
+            Content = input.Content
+        };
+        if (!ModelState.IsValid)
+            return View(form);
+
+        var result = await messages.UpdateOwned(userId, id, input.Content.Trim());
+        return result switch
+        {
+            SessionMessageMutationStatus.Changed =>
+                RedirectToAction(nameof(Chat), new { id = message.StudySessionId }),
+            SessionMessageMutationStatus.NotFound => NotFound(),
+            _ => MessageFailure(form, "The message could not be updated. Please try again shortly.")
+        };
+    }
+
+    [HttpGet]
+    public async Task<IActionResult> DeleteMessage(int id)
+    {
+        var userId = users.GetUserId(User);
+        if (userId is null)
+            return Challenge();
+
+        var message = await messages.GetOwnedById(userId, id);
+        return message is null ? NotFound() : View(message);
+    }
+
+    [HttpPost, ActionName(nameof(DeleteMessage))]
+    public async Task<IActionResult> DeleteMessageConfirmed(int id)
+    {
+        var userId = users.GetUserId(User);
+        if (userId is null)
+            return Challenge();
+
+        var message = await messages.GetOwnedById(userId, id);
+        if (message is null)
+            return NotFound();
+
+        var result = await messages.DeleteOwned(userId, id);
+        if (result == SessionMessageMutationStatus.Changed)
+            return RedirectToAction(nameof(Chat), new { id = message.StudySessionId });
+        if (result == SessionMessageMutationStatus.NotFound)
+            return NotFound();
+
+        ModelState.AddModelError(string.Empty,
+            "The message could not be deleted. Please try again shortly.");
+        return View(message);
+    }
+
+    [HttpGet]
     public async Task<IActionResult> Edit(int id, CancellationToken cancellationToken)
     {
         var userId = users.GetUserId(User);
@@ -311,5 +393,11 @@ public sealed class StudyRoomsController(
     {
         ModelState.AddModelError(string.Empty, message);
         return BookingViewAsync(input, cancellationToken);
+    }
+
+    private IActionResult MessageFailure(SessionMessageEditViewModel input, string message)
+    {
+        ModelState.AddModelError(string.Empty, message);
+        return View(input);
     }
 }

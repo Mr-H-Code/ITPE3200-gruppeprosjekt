@@ -1,10 +1,11 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { request } from './api.js';
 import { readSession, saveSession } from './session.js';
 import { Login, Activation } from './Auth.jsx';
 import { Rooms, Bookings } from './Bookings.jsx';
 import { Groups } from './Sessions.jsx';
 import { Admin } from './Admin.jsx';
+import { useReveal } from './ui.jsx';
 
 export default function App() {
   const [session, setSession] = useState(readSession);
@@ -75,12 +76,14 @@ export default function App() {
   const isAdmin = !checking && session?.user.roles.includes('Admin');
   const pages = isAdmin ? ['Rooms', 'My bookings', 'Groups', 'Admin'] : ['Rooms', 'My bookings', 'Groups'];
   const current = pages.includes(page) ? page : 'Rooms';
+  const contentRef = useRef(null);
+  useReveal(contentRef, current);
   return <>
     <header className="site-header">
       <div><span className="eyebrow">ITPE3200 · SUBAPP 2</span><h1>Study rooms</h1></div>
       {session && !checking && <div className="account"><span>{session.user.email}</span><button onClick={() => endSession()}>Sign out</button></div>}
     </header>
-    <main>
+    <main ref={contentRef}>
       {checking ? <p role="status">Restoring your session…</p> : activation ? <Activation api={api} activation={activation} onDone={finishActivation} /> : !session ?
         <Login api={api} notice={notice} onLogin={value => { setNotice(''); setSession(value); }} /> : <>
           <nav aria-label="Main navigation">{pages.map(name =>

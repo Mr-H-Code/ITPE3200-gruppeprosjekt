@@ -1,0 +1,20 @@
+@model ITPE3200.Web.Features.Administration.RoomInput
+@{
+    ViewData["Title"] = "Edit room";
+}
+
+<h1>Edit room</h1>
+<p class="lead">Update the room details and booking availability.</p>
+<div class="card" style="max-width: 620px">
+    <form asp-action="Edit" asp-route-id="@Model.RoomId" method="post">
+        <partial name="_RoomForm" model="Model" />
+        <div class="actions">
+            <a asp-action="Index" class="btn btn-soft">Cancel</a>
+            <button type="submit" class="btn btn-main">Save changes</button>
+        </div>
+    </form>
+</div>
+
+@section Scripts {
+    <partial name="_ValidationScriptsPartial" />
+}

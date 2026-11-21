@@ -1,0 +1,20 @@
+@model ITPE3200.Core.Sessions.SessionMessage
+@{
+    ViewData["Title"] = "Delete message";
+}
+
+<h1>Delete this message?</h1>
+<p class="lead">The message will be permanently removed from the group chat.</p>
+
+<div class="card" style="max-width: 620px">
+    <div asp-validation-summary="All" class="validation-summary-errors" role="alert"></div>
+    <div class="chat-msg">
+        <div class="chat-meta">@Model.CreatedAt.ToString("d MMM HH:mm")</div>
+        <div>@Model.Content</div>
+    </div>
+
+    <form asp-action="DeleteMessage" asp-route-id="@Model.SessionMessageId" method="post" class="actions">
+        <a asp-action="Chat" asp-route-id="@Model.StudySessionId" class="btn btn-soft">Keep message</a>
+        <button type="submit" class="btn btn-red">Delete message</button>
+    </form>
+</div>

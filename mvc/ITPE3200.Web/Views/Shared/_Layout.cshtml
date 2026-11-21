@@ -29,6 +29,7 @@
                 @if (User.IsInRole("Admin"))
                 {
                     <a asp-controller="StudentAccounts" asp-action="Index" class="@(controller == "StudentAccounts" ? "active" : "")">Students</a>
+                    <a asp-controller="RoomAdministration" asp-action="Index" class="@(controller == "RoomAdministration" ? "active" : "")">Manage rooms</a>
                 }
 
                 <form asp-controller="Account" asp-action="Logout" method="post">
