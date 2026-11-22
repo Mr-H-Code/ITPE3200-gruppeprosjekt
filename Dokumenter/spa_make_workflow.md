@@ -114,9 +114,13 @@ Run `make setup-frontend` to install frontend dependencies and
 `make setup-mvc-browser` installs the matching Chromium for MVC. The two
 Playwright projects currently use the same browser version.
 
-`make test` reports nine groups with PASS/FAIL and elapsed time. Checks run
-sequentially, even with `make -j`. The runner continues after a failed group and
-returns a nonzero exit code after printing the summary.
+`make test` reports nine groups with elapsed time and results such as `44/44 PASS`
+or `43/44 FAIL`. Skipped cases are counted in the total and shown separately.
+The frontend build has a status and elapsed time. The summary is followed by
+failure details grouped by suite, including paths to any Playwright artifacts
+reported by failed tests. Build and startup failures show their diagnostics.
+Checks run sequentially, even with `make -j`. The runner continues after a failed
+group and returns a nonzero exit code after printing the summary.
 
 See [`../tests/subapp1testing/ITPE3200.AcceptanceTests/README.md`](../tests/subapp1testing/ITPE3200.AcceptanceTests/README.md)
 for the browser-test scope and failure artifacts.
