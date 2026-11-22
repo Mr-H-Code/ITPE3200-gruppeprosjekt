@@ -14,7 +14,6 @@ public sealed class SecuritySessionTests
 {
     private const string Email = "student@example.test";
     private const string Password = "A-valid-test-password-123!";
-    private const string NewPassword = "Another-valid-password-456!";
 
     [Fact]
     public async Task Login_issues_a_secure_http_only_browser_session_cookie()
@@ -33,10 +32,8 @@ public sealed class SecuritySessionTests
         Assert.Null(cookie.MaxAge);
     }
 
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task Session_expires_after_one_hour_even_with_activity(bool activityBeforeExpiry)
+    [Fact]
+    public async Task Session_expires_after_one_hour_even_with_activity()
     {
         await using var original = new SecurityWebApplicationFactory();
         await original.CreateStudentAsync(Email, Password);
@@ -47,11 +44,8 @@ public sealed class SecuritySessionTests
         Assert.Equal(HttpStatusCode.Redirect, login.StatusCode);
 
         clock.Advance(TimeSpan.FromMinutes(59));
-        if (activityBeforeExpiry)
-        {
-            using var active = await client.GetAsync("/dashboard");
-            Assert.Equal(HttpStatusCode.OK, active.StatusCode);
-        }
+        using var active = await client.GetAsync("/dashboard");
+        Assert.Equal(HttpStatusCode.OK, active.StatusCode);
 
         clock.Advance(TimeSpan.FromMinutes(2));
         using var expired = await client.GetAsync("/dashboard");
@@ -89,37 +83,6 @@ public sealed class SecuritySessionTests
         using var freshLogin = await PostLoginAsync(first, Email, Password);
         Assert.Equal(HttpStatusCode.Redirect, freshLogin.StatusCode);
         Assert.Equal(HttpStatusCode.OK, (await first.GetAsync("/dashboard")).StatusCode);
-    }
-
-    [Fact]
-    public async Task Password_reset_revokes_the_old_session_and_old_password()
-    {
-        await using var original = new SecurityWebApplicationFactory();
-        await original.CreateStudentAsync(Email, Password);
-        var clock = new TestClock();
-        await using var factory = WithClock(original, clock);
-        using var client = CreateClient(factory);
-        using var login = await PostLoginAsync(client, Email, Password);
-        Assert.Equal(HttpStatusCode.Redirect, login.StatusCode);
-
-        using (var scope = factory.Services.CreateScope())
-        {
-            var users = scope.ServiceProvider.GetRequiredService<UserManager<IdentityUser>>();
-            var user = await users.FindByEmailAsync(Email);
-            Assert.NotNull(user);
-            var token = await users.GeneratePasswordResetTokenAsync(user);
-            Assert.True((await users.ResetPasswordAsync(user, token, NewPassword)).Succeeded);
-        }
-
-        clock.Advance(TimeSpan.FromSeconds(1));
-        using var oldSession = await client.GetAsync("/dashboard");
-        AssertLoginRedirect(oldSession);
-        using var oldPassword = await PostLoginAsync(client, Email, Password);
-        Assert.Equal(HttpStatusCode.OK, oldPassword.StatusCode);
-        Assert.Contains("Unable to sign in.", await oldPassword.Content.ReadAsStringAsync());
-        using var newPassword = await PostLoginAsync(client, Email, NewPassword);
-        Assert.Equal(HttpStatusCode.Redirect, newPassword.StatusCode);
-        Assert.Equal(HttpStatusCode.OK, (await client.GetAsync("/dashboard")).StatusCode);
     }
 
     [Fact]

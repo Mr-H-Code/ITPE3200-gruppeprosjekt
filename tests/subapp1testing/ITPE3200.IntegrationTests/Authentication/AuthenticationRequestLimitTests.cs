@@ -19,25 +19,6 @@ public sealed class AuthenticationRequestLimitTests
     private const string ClientIpHeader = "X-Test-Client-IP";
     private const string RejectionMessage = "Too many authentication requests. Try again shortly.";
 
-    [Theory]
-    [InlineData("/account/login", HttpStatusCode.OK)]
-    [InlineData("/setup", HttpStatusCode.OK)]
-    [InlineData("/account/activate", HttpStatusCode.BadRequest)]
-    public async Task Public_authentication_pages_reject_requests_over_the_budget(
-        string path, HttpStatusCode normalStatus)
-    {
-        await using var factory = new SecurityWebApplicationFactory();
-        using var client = CreateClient(factory);
-        for (var request = 0; request < 30; request++)
-        {
-            using var accepted = await client.GetAsync(path);
-            Assert.Equal(normalStatus, accepted.StatusCode);
-        }
-
-        using var rejected = await client.GetAsync(path);
-        await AssertRateLimitedAsync(rejected);
-    }
-
     [Fact]
     public async Task Budget_is_shared_across_auth_routes_and_browsers_and_uses_connection_ip()
     {
@@ -78,6 +59,14 @@ public sealed class AuthenticationRequestLimitTests
                 ["__RequestVerificationToken"] = ReadAntiforgeryToken(html)
             }));
         await AssertRateLimitedAsync(response);
+        using var incorrect = await client.PostAsync("/account/login",
+            new FormUrlEncodedContent(new Dictionary<string, string>
+            {
+                ["Email"] = Email,
+                ["Password"] = "incorrect-password",
+                ["__RequestVerificationToken"] = ReadAntiforgeryToken(html)
+            }));
+        await AssertRateLimitedAsync(incorrect);
         Assert.Equal(HttpStatusCode.Redirect, (await client.GetAsync("/dashboard")).StatusCode);
 
         using var scope = factory.Services.CreateScope();
@@ -147,6 +136,9 @@ public sealed class AuthenticationRequestLimitTests
                 ["__RequestVerificationToken"] = ReadAntiforgeryToken(html)
             }));
         await AssertRateLimitedAsync(response);
+
+        AssertSensitiveHeaders(response);
+        Assert.DoesNotContain(token, await response.Content.ReadAsStringAsync());
 
         using var checkScope = factory.Services.CreateScope();
         var userManager = checkScope.ServiceProvider.GetRequiredService<UserManager<IdentityUser>>();

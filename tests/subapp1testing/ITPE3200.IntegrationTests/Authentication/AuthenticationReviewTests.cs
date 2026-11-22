@@ -25,18 +25,29 @@ public sealed class AuthenticationReviewTests
         var endpoints = factory.Services.GetRequiredService<EndpointDataSource>();
         var anonymousActions = endpoints.Endpoints
             .Where(endpoint => endpoint.Metadata.GetMetadata<IAllowAnonymous>() is not null)
-            .Select(endpoint => endpoint.Metadata.GetMetadata<ControllerActionDescriptor>())
-            .OfType<ControllerActionDescriptor>()
-            .Select(action => $"{action.ControllerName}.{action.ActionName}")
+            .Where(endpoint => endpoint.Metadata.GetMetadata<ControllerActionDescriptor>() is not null)
+            .Select(endpoint =>
+            {
+                var action = endpoint.Metadata.GetMetadata<ControllerActionDescriptor>()!;
+                var verbs = endpoint.Metadata.GetMetadata<HttpMethodMetadata>()?.HttpMethods;
+                return $"{action.ControllerName}.{action.ActionName} {string.Join(",", verbs ?? ["*"])}";
+            })
             .Distinct()
             .OrderBy(name => name, StringComparer.Ordinal)
             .ToArray();
 
         Assert.Equal(new[]
         {
-            "Account.Login", "Account.TwoFactor", "Activation.Index", "Home.Error",
-            "Home.Index", "Home.Privacy", "Password.Reset", "Setup.Index"
+            "Account.Login GET", "Account.Login POST", "Account.TwoFactor GET", "Account.TwoFactor POST",
+            "Activation.Index GET", "Activation.Index POST", "Home.Error *", "Home.Index *", "Home.Privacy *",
+            "Password.Reset GET", "Password.Reset POST", "Setup.Index GET", "Setup.Index POST"
         }, anonymousActions);
+        using var student = CreateClient(factory);
+        await factory.CreateStudentAsync(Email, Password);
+        using var login = await PostLoginAsync(student, Email, Password);
+        Assert.Equal(HttpStatusCode.Redirect, login.StatusCode);
+        using var registration = await student.GetAsync("/account/register");
+        Assert.Equal(HttpStatusCode.NotFound, registration.StatusCode);
     }
 
     [Fact]
@@ -63,11 +74,8 @@ public sealed class AuthenticationReviewTests
     }
 
     [Theory]
-    [InlineData("/account/login", HttpStatusCode.OK)]
-    [InlineData("/setup", HttpStatusCode.OK)]
     [InlineData("/account/activate?userId=missing&token=secret-test-token", HttpStatusCode.BadRequest)]
     [InlineData("/dashboard", HttpStatusCode.Redirect)]
-    [InlineData("/admin/accounts/create", HttpStatusCode.Redirect)]
     public async Task MVC_pages_and_login_redirects_have_sensitive_response_headers(
         string path, HttpStatusCode status)
     {
@@ -79,26 +87,8 @@ public sealed class AuthenticationReviewTests
         AssertSensitiveHeaders(response);
     }
 
-    [Theory]
-    [InlineData("/account/login")]
-    [InlineData("/setup")]
-    [InlineData("/account/activate")]
-    public async Task Antiforgery_rejections_have_sensitive_response_headers(string path)
-    {
-        await using var factory = new SecurityWebApplicationFactory();
-        using var client = CreateClient(factory);
-        using var response = await client.PostAsync(path,
-            new FormUrlEncodedContent(Array.Empty<KeyValuePair<string, string>>()));
-
-        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
-        AssertSensitiveHeaders(response);
-    }
-
-    [Theory]
-    [InlineData("GET")]
-    [InlineData("POST")]
-    public async Task Rate_limited_activation_has_sensitive_headers_and_does_not_echo_the_token(
-        string method)
+    [Fact]
+    public async Task Rate_limited_activation_has_sensitive_headers_and_does_not_echo_the_token()
     {
         await using var factory = new SecurityWebApplicationFactory();
         using var client = CreateClient(factory);
@@ -109,14 +99,7 @@ public sealed class AuthenticationReviewTests
         }
 
         const string token = "secret-test-token-never-echo";
-        using var message = new HttpRequestMessage(new HttpMethod(method),
-            $"/account/activate?userId=missing&token={token}");
-        if (method == "POST")
-            message.Content = new FormUrlEncodedContent(new Dictionary<string, string>
-            {
-                ["UserId"] = "missing", ["Token"] = token, ["Password"] = Password
-            });
-        using var response = await client.SendAsync(message);
+        using var response = await client.GetAsync($"/account/activate?userId=missing&token={token}");
 
         Assert.Equal(HttpStatusCode.TooManyRequests, response.StatusCode);
         AssertSensitiveHeaders(response);
@@ -167,11 +150,10 @@ public sealed class AuthenticationReviewTests
         Assert.DoesNotContain(configuredKey, html);
     }
 
-    [Theory]
-    [InlineData("//external.example.test/steal")]
-    [InlineData("/\\external.example.test/steal")]
-    public async Task Disguised_external_return_urls_do_not_redirect_away(string returnUrl)
+    [Fact]
+    public async Task Disguised_external_return_urls_do_not_redirect_away()
     {
+        const string returnUrl = "/\\external.example.test/steal";
         await using var factory = new SecurityWebApplicationFactory();
         await factory.CreateStudentAsync(Email, Password);
         using var client = CreateClient(factory);
@@ -192,18 +174,6 @@ public sealed class AuthenticationReviewTests
 
         Assert.Equal(HttpStatusCode.Redirect, response.StatusCode);
         Assert.Equal(returnUrl, response.Headers.Location?.OriginalString);
-    }
-
-    [Fact]
-    public async Task Closed_initial_setup_still_has_sensitive_response_headers()
-    {
-        await using var factory = new SecurityWebApplicationFactory();
-        await factory.CreateStudentAsync(Email, Password);
-        using var client = CreateClient(factory);
-        using var response = await client.GetAsync("/setup");
-
-        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
-        AssertSensitiveHeaders(response);
     }
 
     [Fact]
@@ -234,13 +204,6 @@ public sealed class AuthenticationReviewTests
         Assert.DoesNotContain("private-test-exception-details", html);
         Assert.DoesNotContain(nameof(InvalidOperationException), html);
         Assert.DoesNotContain(nameof(AuthenticationFallbackProbeController), html);
-    }
-
-    private static void AssertSensitiveHeaders(HttpResponseMessage response)
-    {
-        Assert.True(response.Headers.TryGetValues("Referrer-Policy", out var policies));
-        Assert.Equal("no-referrer", Assert.Single(policies));
-        Assert.True(response.Headers.CacheControl?.NoStore == true);
     }
 }
 

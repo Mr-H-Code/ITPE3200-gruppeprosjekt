@@ -15,5 +15,7 @@
     <Project Path="tests/subapp1testing/ITPE3200.IntegrationTests/Subapp1.IntegrationTests.csproj" />
     <Project Path="tests/subapp1testing/ITPE3200.UnitTests/Subapp1.UnitTests.csproj" />
     <Project Path="tests/subapp2testing/ITPE3200.UnitTests/Subapp2.UnitTests.csproj" />
+    <Project Path="tests/subapp2testing/ITPE3200.IntegrationTests/Subapp2.IntegrationTests.csproj" />
+    <Project Path="tests/subapp2testing/ITPE3200.AcceptanceTests/Subapp2.AcceptanceTests.csproj" />
   </Folder>
 </Solution>

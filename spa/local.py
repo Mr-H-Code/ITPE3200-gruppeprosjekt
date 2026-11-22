@@ -13,9 +13,12 @@ import stat
 import subprocess
 import sys
 import time
+from urllib.parse import urlsplit
 
 
 ROOT = Path(__file__).resolve().parent.parent
+MVC_WEB = ROOT / "mvc" / "ITPE3200.Web"
+MVC_DATABASE_NAME = "itpe3200-development.db"
 FRONTEND = ROOT / "spa" / "frontend"
 BACKEND_HELPER = ROOT / "spa" / "backend" / "local.py"
 # Match the separate database selected by backend/local.py, not an appsettings DB.
@@ -216,10 +219,12 @@ def clean() -> None:
     print("Frontend dependencies, build output, and caches removed. Source, lockfile, settings, and databases kept.")
 
 
-def reset_database() -> None:
+def reset_database(database: Path | None = None) -> None:
+    if database is None:
+        database = LOCAL_DATABASE
     # SQLite can leave write-ahead-log, shared-memory, or rollback-journal files.
     # Name each file explicitly so other databases and backups are never matched.
-    paths = [Path(str(LOCAL_DATABASE) + suffix) for suffix in ("", "-wal", "-shm", "-journal")]
+    paths = [Path(str(database) + suffix) for suffix in ("", "-wal", "-shm", "-journal")]
     for path in paths:
         if path.is_dir() and not path.is_symlink():
             raise RuntimeError(f"Expected a SQLite file, but found a directory: {path}")
@@ -227,8 +232,47 @@ def reset_database() -> None:
         if path.exists() or path.is_symlink():
             path.unlink()
             print(f"Removed {path}")
-    print("Local test database reset: its accounts, bookings, sessions, and messages are removed.")
-    print("User Secrets and other databases are kept. Run setup to create a fresh local administrator.")
+    print(f"Local database reset: {database}")
+
+
+def mvc_action(action: str, dotnet: str) -> None:
+    project = str(MVC_WEB / "ITPE3200.Web.csproj")
+    run = [dotnet, "run", "--project", project, "--launch-profile", "https"]
+    if action == "run-mvc":
+        subprocess.run(run, check=True)
+        return
+
+    # The reset is specifically for the checked-in Development database.
+    settings = json.loads((MVC_WEB / "appsettings.Development.json").read_text(encoding="utf-8-sig"))
+    default = f"Data Source={MVC_DATABASE_NAME}"
+    if settings.get("ConnectionStrings", {}).get("DefaultConnection") != default:
+        raise RuntimeError(f"MVC reset expects the default Development connection {default}.")
+    settings = json.loads((MVC_WEB / "Properties" / "launchSettings.json").read_text(encoding="utf-8-sig"))
+    profile = settings["profiles"]["https"]
+    environment = {**os.environ, **profile.get("environmentVariables", {})}
+    for key, value in environment.items():
+        key = key.lower()
+        name = key.removeprefix("aspnetcore_").removeprefix("dotnet_").replace("__", ":")
+        is_connection = name == "connectionstrings:defaultconnection" or name.endswith("connstr_defaultconnection")
+        if is_connection and value != default:
+            raise RuntimeError("Clear the MVC database override before resetting the default development database.")
+        if key in ("dotnet_environment", "aspnetcore_environment") and value.lower() != "development":
+            raise RuntimeError("MVC reset expects the Development environment.")
+
+    ports = [urlsplit(url).port for url in profile["applicationUrl"].split(";")]
+    for port in ports:
+        if port is not None:
+            check_port(port)
+    if action == "clean-run-mvc":
+        # Restore and build first so a build failure leaves the database intact.
+        subprocess.run([dotnet, "clean", project], check=True)
+        subprocess.run([dotnet, "build", project], check=True)
+        for port in ports:
+            if port is not None:
+                check_port(port)
+    reset_database(MVC_WEB / MVC_DATABASE_NAME)
+    if action == "clean-run-mvc":
+        subprocess.run([*run, "--no-build"], check=True)
 
 
 def clean_backend_build() -> None:
@@ -246,27 +290,37 @@ def clean_backend_build() -> None:
 
 
 def main() -> None:
-    actions = ("help", "setup", "setup-backend", "setup-frontend", "run", "run-backend", "run-frontend", "test", "test-frontend", "test-tools", "build", "clean", "reset", "clean-run")
+    mvc_actions = ("run-mvc", "reset-mvc", "clean-run-mvc")
+    actions = ("help", "setup", "setup-backend", "setup-frontend", "run", "run-backend", "run-frontend", "test", "test-frontend", "test-tools", "build", "clean", "reset", "clean-run", *mvc_actions)
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("action", choices=actions, nargs="?", default="help")
     parser.add_argument("--api-port", type=int, default=5080)
     parser.add_argument("--frontend-port", type=int, default=5173)
+    parser.add_argument("--dotnet", default="dotnet")
     args = parser.parse_args()
+    action = args.action
+    if action in mvc_actions:
+        mvc_action(action, args.dotnet)
+        return
     if not all(1024 <= port <= 65535 for port in (args.api_port, args.frontend_port)):
         parser.error("Ports must be between 1024 and 65535.")
     if args.api_port == args.frontend_port:
         parser.error("Backend and frontend must use different ports.")
-    action = args.action
     if action == "help":
-        print("From the repository root: make <command>. From spa/: make -C .. <command>.")
-        print("setup: install frontend and prepare backend for MANUAL admin setup; run: start both; clean: remove generated frontend files.")
-        print("reset: DELETE the local test database; clean-run: DELETE local data, clean, set up, then start both.")
-        print("make test: SPA checks + all MVC tests; make test-spa: frontend tests + build + tooling tests + SPA backend unit tests.")
+        print("From the repository root: make <command>. From mvc/ or spa/: make -C .. <command>.")
+        print("MVC: setup-mvc, run-mvc (https://localhost:7207), build-mvc, clean-mvc.")
+        print("SPA: setup-spa, run-spa (API and Vite), build-spa (Vite), clean-spa (generated frontend files).")
+        print("SPA components: setup-spa-backend, setup-spa-frontend, run-spa-backend, run-spa-frontend.")
+        print("reset-mvc and reset-spa DELETE the selected app's default local database.")
+        print("clean-run-mvc and clean-run-spa rebuild, DELETE the selected app's local data, and start the app.")
+        print("Unqualified setup, run, build, clean, reset, and clean-run are SPA aliases.")
+        print("make test: SPA checks + all MVC tests; make test-spa: frontend tests + build + tooling + SPA unit/integration/browser tests.")
+        print("Aggregate Make targets print a final result table and continue after a failed check.")
+        print("make setup-spa-browser: build browser tests and install Chromium. Use make test-spa-integration or make test-spa-browser for one layer.")
         print("make test-spa-unit: only the SPA backend unit tests under tests/subapp2testing.")
         print("make setup-mvc-browser: build browser tests + install Chromium; make test-mvc: all MVC tests; make test-mvc-browser: browser tests only.")
         print("test-frontend: frontend tests; test-tools: Python tooling tests. Direct local.py test runs only the SPA checks.")
-        print("Also: setup-backend, setup-frontend, run-backend, run-frontend, build.")
-        print("Optional: API_PORT=5081 FRONTEND_PORT=5174. Prerequisites: GNU Make, Python 3.10+, .NET 10 SDK, Node.js + npm.")
+        print("SPA port overrides: API_PORT=5081 FRONTEND_PORT=5174. SPA development requires Node.js and npm.")
         return
     if action == "clean":
         clean()

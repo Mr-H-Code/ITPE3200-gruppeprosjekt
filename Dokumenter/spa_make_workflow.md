@@ -1,9 +1,36 @@
-# Run Subapp 2 with Make on Windows, macOS, and Linux
+# Develop MVC and SPA with Make
 
-The root Makefile now handles the React frontend as well as the existing backend
-helper. The same targets work on all three operating systems. It delegates paths,
-environment variables, deletion, and process management to `spa/local.py`, using
-only Python's standard library. Application/backend source is unchanged.
+The root Makefile has separate development commands for MVC and SPA.
+Run these commands from the repository root. Use `make -C ..` from `mvc/` or `spa/`.
+
+| Operation | MVC | SPA |
+| --- | --- | --- |
+| Set up | `make setup-mvc` | `make setup-spa` |
+| Start | `make run-mvc` | `make run-spa` |
+| Build | `make build-mvc` | `make build-spa` |
+| Clean generated output | `make clean-mvc` | `make clean-spa` |
+| Delete the default local database | `make reset-mvc` | `make reset-spa` |
+| Delete local data, rebuild, and start | `make clean-run-mvc` | `make clean-run-spa` |
+
+Unqualified targets such as `make run` are aliases for SPA. The original
+`setup-backend`, `setup-frontend`, `run-backend`, and `run-frontend` names
+are aliases for the corresponding scoped SPA targets.
+
+## MVC
+
+`make setup-mvc` restores and builds the MVC project. Run
+`dotnet dev-certs https --trust` separately if your local HTTPS certificate
+needs to be trusted. `make run-mvc` uses the MVC HTTPS launch profile. Open
+<https://localhost:7207>. Normal Development startup migrates the chosen
+database and seeds the rooms. `make clean-mvc` cleans .NET build output and
+preserves your local data.
+
+Stop the server before using `make reset-mvc` or `make clean-run-mvc`. They
+delete `mvc/ITPE3200.Web/itpe3200-development.db` and its SQLite sidecars.
+`clean-run-mvc` checks the launch ports and builds before resetting, then
+starts MVC so you can create the first administrator in the browser. These
+targets use the default Development connection. To run with an alternate
+database, use `make run-mvc` with your connection override.
 
 ## Prerequisites
 
@@ -22,20 +49,20 @@ only Python's standard library. Application/backend source is unchanged.
 Make does not install operating-system prerequisites. Reopen your terminal after
 installing them so the commands can be found on PATH.
 
-## Exact commands
+## Start SPA
 
 From the **repository root**:
 
 ```text
-make setup
-make run
+make setup-spa
+make run-spa
 ```
 
 From **spa/**, the same operations are:
 
 ```text
-make -C .. setup
-make -C .. run
+make -C .. setup-spa
+make -C .. run-spa
 ```
 
 `-C ..` tells Make to use the repository root, where the Makefile lives. It works
@@ -78,24 +105,24 @@ Add `-C ..` after `make` for each command below when working from `spa/`.
 | Command | What it does |
 | --- | --- |
 | `make` / `make help` | Print the available commands without starting anything. |
-| `make setup` | Install frontend dependencies and prepare the API for manual first-admin creation. |
-| `make setup-frontend` | Run frontend `npm ci` only. |
-| `make setup-backend` | Prepare JWT/setup-key configuration and build the API; create no user. |
-| `make run` | Run backend and frontend together; Ctrl+C stops both. |
-| `make run-backend` | Run only the backend, using the existing helper/database. |
-| `make run-frontend` | Run only Vite; start your backend separately. |
+| `make setup-spa` | Install frontend dependencies and prepare the API for manual first-admin creation. |
+| `make setup-spa-frontend` | Run frontend `npm ci` only. |
+| `make setup-spa-backend` | Prepare JWT/setup-key configuration and build the API; create no user. |
+| `make run-spa` | Run backend and frontend together; Ctrl+C stops both. |
+| `make run-spa-backend` | Run only the backend, using the existing helper/database. |
+| `make run-spa-frontend` | Run only Vite; start your backend separately. |
 | `make test` | Run the SPA checks, then all MVC unit, integration, and Playwright browser tests. |
-| `make test-spa` | Run frontend unit tests/build, Python tooling tests, and Subapp 2 backend unit tests. |
+| `make test-spa` | Run frontend tests/build, Python tooling, and Subapp 2 unit, integration, and browser tests. |
 | `make test-spa-unit` | Run only `tests/subapp2testing/ITPE3200.UnitTests/Subapp2.UnitTests.csproj`. |
 | `make setup-mvc-browser` | Build the MVC browser-test project and install its matching Chromium browser using Node.js. |
 | `make test-mvc` | Run MVC unit, integration, and browser tests sequentially. |
 | `make test-mvc-browser` | Run only the five MVC Playwright browser tests. |
 | `make test-frontend` | Run frontend unit tests only; no live API/database required. |
 | `make test-tools` | Test command construction, cleanup, and process supervision. |
-| `make build` | Produce `spa/frontend/dist` with Vite. |
-| `make clean` | Remove generated frontend directories, including all installed packages. |
-| `make reset` | Delete only the separate local test database and its SQLite sidecar files. |
-| `make clean-run` | Reset local data, clean both apps' generated output, install/build/configure, and start both for manual admin creation. |
+| `make build-spa` | Produce `spa/frontend/dist` with Vite. |
+| `make clean-spa` | Remove generated frontend directories, including all installed packages. |
+| `make reset-spa` | Delete only the separate local test database and its SQLite sidecar files. |
+| `make clean-run-spa` | Reset local data, clean generated React and API output, install/build/configure, and start both for manual admin creation. |
 
 The frontend's `npm test` command is also available. It uses Node's built-in
 `node:test` runner, so there are no new testing packages or dependency changes.
@@ -104,18 +131,24 @@ conflict errors, network failures, cancellation, filters, and saved-session beha
 The Python tests cover Windows npm command resolution, paths containing spaces,
 port/address configuration, cleanup scope, and both shutdown strategies.
 
-The direct `python spa/local.py test` command covers the SPA frontend helper
-tests, build, and tooling tests. `make test-spa` additionally runs the backend
-unit tests under `tests/subapp2testing/`. Building verifies JSX/CSS/module
-compilation; these SPA checks do not exercise components, browsers, or a live API.
+The direct `python spa/local.py test` command runs the frontend tests, build,
+and tooling tests. `make test-spa` adds the backend unit and integration suites
+and the Playwright suite. Use `make test-spa-integration` or
+`make test-spa-browser` to run one of the new suites directly.
 
-`make test` also runs all three MVC test projects under `tests/subapp1testing/`. Before the first
-run, use `make setup-mvc-browser` to install the matching Chromium browser. On a
-supported Linux distribution, `make setup-mvc-browser PLAYWRIGHT_INSTALL_ARGS="--with-deps chromium"`
-also installs browser system libraries and may require administrator access.
-The MVC projects run sequentially even with `make -j test`. A failed SPA check or
-MVC project stops the aggregate command with an error. `make setup` still
-prepares the SPA apps; Chromium installation is the separate target above.
+Run `make setup-spa-frontend` to install frontend dependencies and
+`make setup-spa-browser` to build the SPA acceptance project and install Chromium.
+`make setup-mvc-browser` installs the matching Chromium for MVC. The two
+Playwright projects currently use the same browser version.
+
+`make test` reports nine groups with elapsed time and results such as `44/44 PASS`
+or `43/44 FAIL`. Skipped cases are counted in the total and shown separately.
+The frontend build has a status and elapsed time. The summary is followed by
+failure details grouped by suite, including paths to any Playwright artifacts
+reported by failed tests. Build and startup failures show their diagnostics.
+Checks run sequentially, even with `make -j`. The runner continues after a failed
+group and returns a nonzero exit code after printing the summary.
+
 See [`../tests/subapp1testing/ITPE3200.AcceptanceTests/README.md`](../tests/subapp1testing/ITPE3200.AcceptanceTests/README.md)
 for the browser-test scope and failure artifacts.
 
@@ -124,7 +157,7 @@ for the browser-test scope and failure artifacts.
 Stop your dev servers with Ctrl+C, then run:
 
 ```text
-make clean
+make clean-spa
 ```
 
 This removes `spa/frontend/node_modules`, `dist`, `coverage`, `.vite`, `.cache`,
@@ -141,9 +174,9 @@ browser-owned and is not affected by filesystem cleanup.
 To reinstall everything needed by the frontend after clean:
 
 ```text
-make setup-frontend
+make setup-spa-frontend
 make test-spa
-make run
+make run-spa
 ```
 
 Backend setup does not need to be repeated just because frontend packages were
@@ -154,10 +187,10 @@ removed.
 Stop your current run with Ctrl+C. From **spa/**:
 
 ```text
-make -C .. clean-run
+make -C .. clean-run-spa
 ```
 
-From the root, use `make clean-run`. This command performs the following operations
+From the root, use `make clean-run-spa`. This command performs the following operations
 sequentially, including when Make was invoked with `-j`:
 
 1. Check that the configured API/frontend ports are free and that Node/npm/.NET
@@ -169,19 +202,19 @@ sequentially, including when Make was invoked with `-j`:
    the three known SPA backend projects. Source, MVC, and User Secrets are kept.
 4. Install the locked frontend dependencies, prepare the backend configuration
    and private setup key, and build the API. No account is created automatically.
-5. Start both apps. Create the first admin manually through the React form using
+5. Start the API and Vite. Create the first admin manually through the React form using
    the key printed by setup and your own chosen email and password.
 
 To remove only the local database without reinstalling or starting anything:
 
 ```text
-make -C .. reset
+make -C .. reset-spa
 ```
 
 `reset` is repeatable when the files are already absent. It requires the servers
 to be stopped, but does not require Node/npm to be installed. Then use
-`make -C .. setup-backend` to prepare/redisplay the private setup key and
-`make -C .. run` to start both apps. Filesystem reset does not clear browser
+`make -C .. setup-spa-backend` to prepare/redisplay the private setup key and
+`make -C .. run-spa` to start both apps. Filesystem reset does not clear browser
 sessionStorage; a saved JWT for a deleted account is rejected by the backend and
 the React app returns to sign-in.
 
@@ -202,11 +235,11 @@ manual admin creation**.
 Pass Make variables without shell-specific environment syntax:
 
 ```text
-make run API_PORT=5081 FRONTEND_PORT=5174
+make run-spa API_PORT=5081 FRONTEND_PORT=5174
 ```
 
 Both the proxy target and activation-link origin follow those ports. For separate
-run-backend/run-frontend terminals use the same variable values in each. The
+`run-spa-backend`/`run-spa-frontend` terminals use the same variable values in each. The
 helper checks both IPv4 and IPv6 loopback for an occupied port, and reports an
 error instead of stopping an unrelated process or silently choosing another port.
 

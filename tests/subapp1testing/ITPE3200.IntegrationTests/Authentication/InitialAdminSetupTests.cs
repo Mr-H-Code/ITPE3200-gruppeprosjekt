@@ -15,25 +15,15 @@ public sealed class InitialAdminSetupTests
     private const string Password = "A-valid-test-password-123!";
 
     [Fact]
-    public async Task Fresh_local_installation_shows_setup()
-    {
-        await using var factory = new SecurityWebApplicationFactory();
-        await factory.InitializeDatabaseAsync();
-        using var client = CreateClient(factory);
-
-        using var response = await client.GetAsync("/");
-        Assert.Equal(HttpStatusCode.Redirect, response.StatusCode);
-        Assert.Equal("/setup", response.Headers.Location?.OriginalString);
-        Assert.Equal(HttpStatusCode.OK, (await client.GetAsync("/setup")).StatusCode);
-    }
-
-    [Fact]
     public async Task First_admin_is_created_and_signed_in()
     {
         await using var factory = new SecurityWebApplicationFactory();
         await factory.InitializeDatabaseAsync();
         using var client = CreateClient(factory);
 
+        using var home = await client.GetAsync("/");
+        Assert.Equal(HttpStatusCode.Redirect, home.StatusCode);
+        Assert.Equal("/setup", home.Headers.Location?.OriginalString);
         using var response = await PostSetupAsync(client);
         Assert.Equal(HttpStatusCode.Redirect, response.StatusCode);
         Assert.Equal("/dashboard", response.Headers.Location?.OriginalString);
@@ -68,20 +58,6 @@ public sealed class InitialAdminSetupTests
 
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
         await AssertNothingCreatedAsync(factory);
-    }
-
-    [Fact]
-    public async Task Rejected_password_leaves_setup_available()
-    {
-        await using var factory = new SecurityWebApplicationFactory();
-        await factory.InitializeDatabaseAsync();
-        using var client = CreateClient(factory);
-
-        using var response = await PostSetupAsync(client, password: "weak");
-        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        await AssertNothingCreatedAsync(factory);
-        Assert.Equal(HttpStatusCode.Redirect, (await client.GetAsync("/dashboard")).StatusCode);
-        Assert.Equal(HttpStatusCode.OK, (await client.GetAsync("/setup")).StatusCode);
     }
 
     [Fact]
@@ -121,7 +97,9 @@ public sealed class InitialAdminSetupTests
 
         await using var restarted = new SecurityWebApplicationFactory(database.Path);
         using var visitor = CreateClient(restarted);
-        Assert.Equal(HttpStatusCode.NotFound, (await visitor.GetAsync("/setup")).StatusCode);
+        using var closed = await visitor.GetAsync("/setup");
+        Assert.Equal(HttpStatusCode.NotFound, closed.StatusCode);
+        AssertSensitiveHeaders(closed);
 
         var token = ReadAntiforgeryToken(await visitor.GetStringAsync("/account/login"));
         using var retry = await PostSetupAsync(visitor, token: token);

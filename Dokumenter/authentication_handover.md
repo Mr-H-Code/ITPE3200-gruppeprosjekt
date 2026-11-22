@@ -2,9 +2,9 @@
 ### Kjøre det vi har nå lokalt
 
 ```bash
-dotnet restore 
+make setup-mvc
 dotnet dev-certs https --trust
-dotnet run --project mvc/ITPE3200.Web/ITPE3200.Web.csproj --launch-profile https
+make run-mvc
 ```
 
 Åpne **https://localhost:7207**
@@ -131,17 +131,17 @@ The two environment settings avoid local Linux file-watcher exhaustion; they do 
 ### Automated local setup (Windows, macOS, Linux)
 
 Install Python 3.10 or newer and the .NET 10 SDK, then open a terminal at the repository root.
-With GNU Make and Node.js/npm installed, `make setup` sets up both the API and
-React frontend; `make run` starts both. To use only the backend, run
-`make setup-backend` once, then `make run-backend`. See
+With GNU Make and Node.js/npm installed, `make setup-spa` sets up both the API and
+React frontend; `make run-spa` starts both. To use only the backend, run
+`make setup-spa-backend` once, then `make run-spa-backend`. See
 [`spa_make_workflow.md`](spa_make_workflow.md) for frontend tests, cleanup, ports,
 and commands from `spa/`.
 The Make setup targets create missing JWT configuration, prepare/print a private
 first-admin setup key, and build the API. They create no user. On a fresh database,
 create the first admin yourself through React's setup form, using that key and your
 own email/password. To delete local test data, reinstall/build, and start both apps
-for a fresh manual setup, use `make clean-run` (or `make -C .. clean-run` from `spa/`).
-`make reset` deletes only the separate local test database and its SQLite sidecars;
+for a fresh manual setup, use `make clean-run-spa` (or `make -C .. clean-run-spa` from `spa/`).
+`make reset-spa` deletes only the separate local test database and its SQLite sidecars;
 stop the running app first. Other databases and User Secrets are preserved.
 
 Windows does not include Make by default. The original direct backend-only
