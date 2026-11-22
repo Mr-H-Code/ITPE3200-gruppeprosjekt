@@ -8,6 +8,8 @@ using ITPE3200.Infrastructure.Data;
 using ITPE3200.Infrastructure.Services;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Hosting.Server;
+using Microsoft.AspNetCore.Hosting.Server.Features;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
@@ -38,13 +40,21 @@ internal sealed class ApiApplication : WebApplicationFactory<AuthController>
     public static readonly DateOnly BookingDate = new(2035, 6, 11);
 
     private readonly DirectoryInfo directory = Directory.CreateTempSubdirectory("itpe3200-subapp2-");
+    private readonly bool useKestrel;
     private string DatabasePath => Path.Combine(directory.FullName, "test.db");
     public int RoomId { get; private set; }
     public int OtherRoomId { get; private set; }
+    public string BaseUrl { get; private set; } = null!;
 
-    public static async Task<ApiApplication> StartAsync(bool accounts = true)
+    private ApiApplication(bool useKestrel)
     {
-        var app = new ApiApplication();
+        this.useKestrel = useKestrel;
+        if (useKestrel) UseKestrel(options => options.Listen(IPAddress.Loopback, 0));
+    }
+
+    public static async Task<ApiApplication> StartAsync(bool accounts = true, bool useKestrel = false)
+    {
+        var app = new ApiApplication(useKestrel);
         try
         {
             await app.InitializeAsync(accounts);
@@ -86,6 +96,9 @@ internal sealed class ApiApplication : WebApplicationFactory<AuthController>
     public async Task InitializeAsync(bool accounts = true)
     {
         StartServer();
+        if (useKestrel)
+            BaseUrl = Services.GetRequiredService<IServer>().Features.Get<IServerAddressesFeature>()!
+                .Addresses.Single().TrimEnd('/');
         using var scope = Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
         if (new SqliteConnectionStringBuilder(db.Database.GetConnectionString()).DataSource != DatabasePath)
@@ -111,7 +124,12 @@ internal sealed class ApiApplication : WebApplicationFactory<AuthController>
         }
     }
 
-    public HttpClient Anonymous() => CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false });
+    public HttpClient Anonymous()
+    {
+        var client = CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false });
+        if (useKestrel) client.BaseAddress = new Uri(BaseUrl);
+        return client;
+    }
 
     public async Task<HttpClient> SignedInAsync(string email = Owner, string password = Password)
     {
