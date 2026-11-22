@@ -85,7 +85,7 @@ Add `-C ..` after `make` for each command below when working from `spa/`.
 | `make run-backend` | Run only the backend, using the existing helper/database. |
 | `make run-frontend` | Run only Vite; start your backend separately. |
 | `make test` | Run the SPA checks, then all MVC unit, integration, and Playwright browser tests. |
-| `make test-spa` | Run frontend unit tests/build, Python tooling tests, and Subapp 2 backend unit tests. |
+| `make test-spa` | Run frontend tests/build, Python tooling, and Subapp 2 unit, integration, and browser tests. |
 | `make test-spa-unit` | Run only `tests/subapp2testing/ITPE3200.UnitTests/Subapp2.UnitTests.csproj`. |
 | `make setup-mvc-browser` | Build the MVC browser-test project and install its matching Chromium browser using Node.js. |
 | `make test-mvc` | Run MVC unit, integration, and browser tests sequentially. |
@@ -104,18 +104,20 @@ conflict errors, network failures, cancellation, filters, and saved-session beha
 The Python tests cover Windows npm command resolution, paths containing spaces,
 port/address configuration, cleanup scope, and both shutdown strategies.
 
-The direct `python spa/local.py test` command covers the SPA frontend helper
-tests, build, and tooling tests. `make test-spa` additionally runs the backend
-unit tests under `tests/subapp2testing/`. Building verifies JSX/CSS/module
-compilation; these SPA checks do not exercise components, browsers, or a live API.
+The direct `python spa/local.py test` command runs the frontend tests, build,
+and tooling tests. `make test-spa` adds the backend unit and integration suites
+and the Playwright suite. Use `make test-spa-integration` or
+`make test-spa-browser` to run one of the new suites directly.
 
-`make test` also runs all three MVC test projects under `tests/subapp1testing/`. Before the first
-run, use `make setup-mvc-browser` to install the matching Chromium browser. On a
-supported Linux distribution, `make setup-mvc-browser PLAYWRIGHT_INSTALL_ARGS="--with-deps chromium"`
-also installs browser system libraries and may require administrator access.
-The MVC projects run sequentially even with `make -j test`. A failed SPA check or
-MVC project stops the aggregate command with an error. `make setup` still
-prepares the SPA apps; Chromium installation is the separate target above.
+Run `make setup-frontend` to install frontend dependencies and
+`make setup-spa-browser` to build the SPA acceptance project and install Chromium.
+`make setup-mvc-browser` installs the matching Chromium for MVC. The two
+Playwright projects currently use the same browser version.
+
+`make test` reports nine groups with PASS/FAIL and elapsed time. Checks run
+sequentially, even with `make -j`. The runner continues after a failed group and
+returns a nonzero exit code after printing the summary.
+
 See [`../tests/subapp1testing/ITPE3200.AcceptanceTests/README.md`](../tests/subapp1testing/ITPE3200.AcceptanceTests/README.md)
 for the browser-test scope and failure artifacts.
 
