@@ -6,6 +6,13 @@ namespace ITPE3200.IntegrationTests.Authentication;
 
 internal static class SecurityTestHelpers
 {
+    internal static void AssertSensitiveHeaders(HttpResponseMessage response)
+    {
+        Assert.True(response.Headers.TryGetValues("Referrer-Policy", out var policies));
+        Assert.Equal("no-referrer", Assert.Single(policies));
+        Assert.True(response.Headers.CacheControl?.NoStore == true);
+    }
+
     internal static HttpClient CreateClient(WebApplicationFactory<Program> factory) =>
         factory.CreateClient(new WebApplicationFactoryClientOptions
         {

@@ -5,6 +5,7 @@ using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
@@ -22,14 +23,17 @@ public sealed class SecurityWebApplicationFactory : WebApplicationFactory<Progra
     private readonly bool _fileDatabase;
     private readonly string _environment;
     private readonly string? _setupKey;
+    private readonly IInterceptor? _interceptor;
     private readonly TimeSpan? _tokenLifespan;
 
     public SecurityWebApplicationFactory(
         string? databasePath = null,
         string environment = "Development",
         string? setupKey = null,
-        TimeSpan? tokenLifespan = null)
+        TimeSpan? tokenLifespan = null,
+        IInterceptor? interceptor = null)
     {
+        _interceptor = interceptor;
         _fileDatabase = databasePath is not null;
         _environment = environment;
         _setupKey = setupKey;
@@ -51,6 +55,8 @@ public sealed class SecurityWebApplicationFactory : WebApplicationFactory<Progra
             services.RemoveAll<DbContextOptions<ApplicationDbContext>>();
             services.AddDbContext<ApplicationDbContext>(options =>
             {
+                if (_interceptor is not null)
+                    options.AddInterceptors(_interceptor);
                 if (_fileDatabase)
                     options.UseSqlite(_connection.ConnectionString);
                 else

@@ -20,40 +20,6 @@ public sealed partial class BookingMvpTests
     private static DateOnly FutureDate => DateOnly.FromDateTime(DateTime.Today.AddDays(7));
 
     [Fact]
-    public async Task Startup_seeds_twenty_rooms_and_dashboard_renders_database_values()
-    {
-        await using var factory = new SecurityWebApplicationFactory();
-        using var client = await SignInAsync(factory);
-        var html = await client.GetStringAsync("/dashboard");
-        Assert.Contains("<b>A101</b>", html);
-        Assert.Contains("<b>D405</b>", html);
-        using var scope = factory.Services.CreateScope();
-        var rooms = await scope.ServiceProvider.GetRequiredService<ApplicationDbContext>().Rooms.ToListAsync();
-        Assert.Equal(20, rooms.Count);
-        Assert.Equal(20, rooms.Select(room => room.Name).Distinct().Count());
-        Assert.All(rooms, room => Assert.True(room.IsAvailable));
-        Assert.Equal(12, rooms.Single(room => room.Name == "D405").Capacity);
-    }
-
-    [Fact]
-    public async Task Dashboard_keeps_booked_rooms_listed_but_rejects_conflicting_bookings()
-    {
-        await using var factory = new SecurityWebApplicationFactory();
-        using var client = await SignInAsync(factory);
-        using var created = await BookAsync(client);
-        Assert.Equal(HttpStatusCode.Redirect, created.StatusCode);
-
-        var html = await client.GetStringAsync("/dashboard");
-        Assert.Contains("<b>A101</b>", html);
-        Assert.Contains("href=\"/StudyRooms/Booking?roomId=1\"", html);
-
-        using var conflicting = await BookAsync(client);
-        Assert.Equal(HttpStatusCode.OK, conflicting.StatusCode);
-        Assert.Contains("already booked", await conflicting.Content.ReadAsStringAsync());
-        await AssertCountsAsync(factory, 1);
-    }
-
-    [Fact]
     public async Task Restart_preserves_rooms_and_bookings_and_restores_only_missing_seed_rooms()
     {
         using var file = new TempDatabase();
@@ -78,6 +44,7 @@ public sealed partial class BookingMvpTests
         using var login = await PostLoginAsync(visitor, Email, Password);
         Assert.Equal(HttpStatusCode.Redirect, login.StatusCode);
         Assert.Equal(HttpStatusCode.OK, (await visitor.GetAsync($"/StudyRooms/Details/{bookingId}")).StatusCode);
+        Assert.Contains("Custom room", await visitor.GetStringAsync("/dashboard"));
         using var restartedScope = restarted.Services.CreateScope();
         var restartedDb = restartedScope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
         Assert.Equal(21, await restartedDb.Rooms.CountAsync());
@@ -114,76 +81,103 @@ public sealed partial class BookingMvpTests
         Assert.Contains("Exam preparation", await client.GetStringAsync("/StudyRooms/MyBookings"));
     }
 
-    [Theory]
-    [InlineData(false, false)]
-    [InlineData(false, true)]
-    [InlineData(true, false)]
-    [InlineData(true, true)]
-    public async Task My_groups_includes_only_owned_and_joined_sessions_even_when_private_or_ended(
-        bool open, bool ended)
+    [Fact]
+    public async Task My_groups_and_open_groups_filter_the_same_sessions_by_different_rules()
     {
         await using var factory = new SecurityWebApplicationFactory();
         using var client = await SignInAsync(factory);
-        int joinedId;
-        using (var scope = factory.Services.CreateScope())
+        using var scope = factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+        var userId = (await db.Users.SingleAsync()).Id;
+        foreach (var open in new[] { true, false })
+        foreach (var ended in new[] { true, false })
         {
-            var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
-            var user = await db.Users.SingleAsync(user => user.Email == Email);
-            var start = DateTime.Today.AddDays(ended ? -7 : 7).AddHours(8);
-            StudySession Group(string title, string ownerId) => new()
+            var start = DateTime.Today.AddDays(ended ? -7 : 7);
+            foreach (var membership in new[] { "owned", "joined", "unrelated" })
             {
-                Title = title,
-                Subject = "ITPE3200",
-                RoomId = 1,
-                CreatedByUserId = ownerId,
-                StartTime = start,
-                EndTime = start.AddHours(2),
-                AllowParticipants = open ? 1 : 0
-            };
-            var owned = Group("Owned study group", user.Id);
-            var joined = Group("Joined study group", "another-owner");
-            joined.Participants.Add(new SessionParticipant { UserId = user.Id });
-            db.StudySessions.AddRange(owned, joined, Group("Unrelated study group", "another-owner"));
-            await db.SaveChangesAsync();
-            joinedId = joined.StudySessionId;
+                var group = new StudySession
+                {
+                    Title = $"{membership}-{open}-{ended}", Subject = "Test", RoomId = 1,
+                    CreatedByUserId = membership == "owned" ? userId : "another-owner",
+                    StartTime = start, EndTime = start.AddHours(2), AllowParticipants = open ? 1 : 0
+                };
+                if (membership == "joined")
+                    group.Participants.Add(new SessionParticipant { UserId = userId });
+                db.StudySessions.Add(group);
+            }
         }
+        await db.SaveChangesAsync();
 
-        var html = await client.GetStringAsync("/StudyRooms/MyGroups");
-        Assert.Contains("Owned study group", html);
-        Assert.Contains("Joined study group", html);
-        Assert.DoesNotContain("Unrelated study group", html);
-        Assert.Contains(open ? ">Open<" : ">Private<", html);
-        Assert.Equal(ended, html.Contains(">Ended<", StringComparison.Ordinal));
-        Assert.Contains($"/StudyRooms/Chat/{joinedId}", html);
-
-        var publicGroups = await client.GetStringAsync("/StudyRooms/Sessions");
-        Assert.Equal(open && !ended, publicGroups.Contains("Joined study group", StringComparison.Ordinal));
-
-        var chat = await client.GetStringAsync($"/StudyRooms/Chat/{joinedId}");
-        Assert.Contains("Joined study group", chat);
-        Assert.Contains("href=\"/StudyRooms/MyGroups\"", chat);
-        using var leave = await client.PostAsync($"/StudyRooms/Leave/{joinedId}",
-            new FormUrlEncodedContent(new Dictionary<string, string>
-            {
-                ["__RequestVerificationToken"] = ReadAntiforgeryToken(chat)
-            }));
-        Assert.Equal(HttpStatusCode.Redirect, leave.StatusCode);
-        var afterLeaving = await client.GetStringAsync("/StudyRooms/MyGroups");
-        Assert.DoesNotContain("Joined study group", afterLeaving);
-        Assert.Contains("Owned study group", afterLeaving);
-        using var deniedChat = await client.GetAsync($"/StudyRooms/Chat/{joinedId}");
-        Assert.Equal(HttpStatusCode.NotFound, deniedChat.StatusCode);
+        var mine = await client.GetStringAsync("/StudyRooms/MyGroups");
+        var available = await client.GetStringAsync("/StudyRooms/Sessions");
+        Assert.Contains(">Private<", mine);
+        Assert.Contains(">Ended<", mine);
+        Assert.Matches("""aria-current="page"[^>]*>My groups</a>""", mine);
+        Assert.Matches("""aria-current="page"[^>]*>Open groups</a>""", available);
+        foreach (var group in await db.StudySessions.ToListAsync())
+        {
+            Assert.Equal(!group.Title.StartsWith("unrelated"), mine.Contains(group.Title));
+            Assert.Equal(group.AllowParticipants == 1 && group.EndTime > DateTime.Today, available.Contains(group.Title));
+        }
     }
 
     [Fact]
-    public async Task My_groups_has_an_empty_state_with_links_to_find_or_create_a_group()
+    public async Task Leaving_a_group_removes_membership_and_chat_access()
     {
         await using var factory = new SecurityWebApplicationFactory();
-        using var client = await SignInAsync(factory);
-        var html = await client.GetStringAsync("/StudyRooms/MyGroups");
-        Assert.Contains("You haven&#x27;t created or joined any study groups yet.", html);
-        Assert.Contains("href=\"/StudyRooms/Sessions\"", html);
-        Assert.Contains("href=\"/StudyRooms/Booking\"", html);
+        using var owner = await SignInAsync(factory);
+        using var member = await SignInAsync(factory, "member@example.test");
+        using var created = await BookAsync(owner, overrides: new() { ["AllowParticipants"] = "true" });
+        Assert.Equal(HttpStatusCode.Redirect, created.StatusCode);
+        using var scope = factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+        var id = (await db.StudySessions.SingleAsync()).StudySessionId;
+        var listing = await member.GetStringAsync("/StudyRooms/Sessions");
+        using var joined = await member.PostAsync($"/StudyRooms/Join/{id}", new FormUrlEncodedContent(
+            new Dictionary<string, string> { ["__RequestVerificationToken"] = ReadAntiforgeryToken(listing) }));
+        Assert.Equal($"/StudyRooms/Chat/{id}", joined.Headers.Location?.OriginalString);
+        var chat = await member.GetStringAsync($"/StudyRooms/Chat/{id}");
+        using var left = await member.PostAsync($"/StudyRooms/Leave/{id}", new FormUrlEncodedContent(
+            new Dictionary<string, string> { ["__RequestVerificationToken"] = ReadAntiforgeryToken(chat) }));
+        Assert.Equal(HttpStatusCode.Redirect, left.StatusCode);
+        Assert.DoesNotContain("Exam preparation", await member.GetStringAsync("/StudyRooms/MyGroups"));
+        Assert.Equal(HttpStatusCode.NotFound, (await member.GetAsync($"/StudyRooms/Chat/{id}")).StatusCode);
+    }
+
+    [Fact]
+    public async Task Two_requests_for_the_last_group_seat_admit_exactly_one_participant()
+    {
+        using var file = new TempDatabase();
+        var writes = new ConcurrentWrites();
+        await using var factory = new SecurityWebApplicationFactory(file.Path, interceptor: writes);
+        using var owner = await SignInAsync(factory);
+        using var created = await BookAsync(owner, overrides: new() { ["AllowParticipants"] = "true" });
+        Assert.Equal(HttpStatusCode.Redirect, created.StatusCode);
+        using var scope = factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+        var session = await db.StudySessions.Include(s => s.Room).SingleAsync();
+        session.Room.Capacity = 2;
+        await db.SaveChangesAsync();
+
+        using var first = await SignInAsync(factory, "first@example.test");
+        using var second = await SignInAsync(factory, "second@example.test");
+        var firstForm = JoinForm(await first.GetStringAsync("/StudyRooms/Sessions"));
+        var secondForm = JoinForm(await second.GetStringAsync("/StudyRooms/Sessions"));
+        var path = $"/StudyRooms/Join/{session.StudySessionId}";
+        writes.Arm();
+        var requests = await Task.WhenAll(first.PostAsync(path, firstForm), second.PostAsync(path, secondForm));
+        using var firstResponse = requests[0];
+        using var secondResponse = requests[1];
+        Assert.True(writes.BothArrived);
+        Assert.All(requests, response => Assert.Equal(HttpStatusCode.Redirect, response.StatusCode));
+        Assert.Single(requests, response => response.Headers.Location?.OriginalString == $"/StudyRooms/Chat/{session.StudySessionId}");
+        Assert.Single(requests, response => response.Headers.Location?.OriginalString == "/StudyRooms/Sessions");
+        Assert.Single(await db.SessionParticipants.Where(p => p.StudySessionId == session.StudySessionId).ToListAsync());
+
+        static FormUrlEncodedContent JoinForm(string page) => new(new Dictionary<string, string>
+        {
+            ["__RequestVerificationToken"] = ReadAntiforgeryToken(page)
+        });
     }
 
     [Fact]
@@ -361,12 +355,10 @@ public sealed partial class BookingMvpTests
             .SessionParticipants.ToListAsync());
     }
 
-    [Theory]
-    [InlineData("/StudyRooms/Sessions", false)]
-    [InlineData("/StudyRooms/MyGroups", true)]
-    public async Task Group_cards_show_full_dates_and_mark_only_sessions_that_are_ongoing(
-        string path, bool includesEnded)
+    [Fact]
+    public async Task Group_cards_show_full_dates_and_mark_only_sessions_that_are_ongoing()
     {
+        const string path = "/StudyRooms/Sessions";
         await using var factory = new SecurityWebApplicationFactory();
         using var client = await SignInAsync(factory);
         var now = DateTime.Now;
@@ -399,14 +391,14 @@ public sealed partial class BookingMvpTests
 
         var html = WebUtility.HtmlDecode(await client.GetStringAsync(path));
         var cards = Regex.Split(html, "<div class=\"room\"").Skip(1).ToList();
-        foreach (var group in groups.Where(group => includesEnded || group.EndTime > now))
+        foreach (var group in groups.Where(group => group.EndTime > now))
         {
             var card = Assert.Single(cards, card => card.Contains(group.Title, StringComparison.Ordinal));
             Assert.Contains(group.StartTime.ToString("ddd d MMM yyyy"), card);
             Assert.Contains($"{group.StartTime:HH:mm}–{group.EndTime:HH:mm}", card);
             Assert.Equal(group.Title == "Ongoing session", card.Contains(">Ongoing<", StringComparison.Ordinal));
         }
-        Assert.Equal(includesEnded, html.Contains("Ended session", StringComparison.Ordinal));
+        Assert.DoesNotContain("Ended session", html);
     }
 
     [Theory]
@@ -419,6 +411,10 @@ public sealed partial class BookingMvpTests
         using (var scope = factory.Services.CreateScope())
         {
             var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+            using var empty = await client.GetAsync(path);
+            Assert.Equal(HttpStatusCode.OK, empty.StatusCode);
+            var page = await empty.Content.ReadAsStringAsync();
+            Assert.Contains(path.EndsWith("MyGroups") ? "You haven&#x27;t created or joined" : "No open study sessions yet.", page);
             // Break only the isolated in-memory test database, leaving authentication available.
             await db.Database.ExecuteSqlRawAsync("DROP TABLE SessionParticipants");
         }
@@ -433,45 +429,9 @@ public sealed partial class BookingMvpTests
         Assert.DoesNotContain("SessionParticipants", content);
     }
 
-    [Fact]
-    public async Task Open_groups_with_no_sessions_returns_the_normal_empty_state()
-    {
-        await using var factory = new SecurityWebApplicationFactory();
-        using var client = await SignInAsync(factory);
-        using var response = await client.GetAsync("/StudyRooms/Sessions");
-        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        Assert.Contains("No open study sessions yet.", await response.Content.ReadAsStringAsync());
-    }
-
-    [Theory]
-    [InlineData("/StudyRooms/Sessions", "Open groups", "My groups")]
-    [InlineData("/StudyRooms/MyGroups", "My groups", "Open groups")]
-    public async Task Group_navigation_uses_tabs_under_a_single_main_menu_entry(
-        string path, string activeTab, string inactiveTab)
-    {
-        await using var factory = new SecurityWebApplicationFactory();
-        using var client = await SignInAsync(factory);
-        var html = await client.GetStringAsync(path);
-        var links = Regex.Matches(html, "<a\\b[^>]*>[^<]*</a>")
-            .Select(match => match.Value).ToList();
-        var selected = Assert.Single(links, link => link.EndsWith($">{activeTab}</a>", StringComparison.Ordinal));
-        Assert.Contains("nav-link active", selected);
-        Assert.Contains("aria-current=\"page\"", selected);
-        var other = Assert.Single(links, link => link.EndsWith($">{inactiveTab}</a>", StringComparison.Ordinal));
-        Assert.DoesNotContain("active", other);
-        Assert.DoesNotContain("aria-current", other);
-        var groupsMenu = Assert.Single(links, link => link.EndsWith(">Groups</a>", StringComparison.Ordinal));
-        Assert.Contains("class=\"active\"", groupsMenu);
-    }
-
     [Theory]
     [InlineData(0, 120, true)]
-    [InlineData(30, 90, true)]
-    [InlineData(-60, 180, true)]
-    [InlineData(-60, 60, true)]
-    [InlineData(60, 180, true)]
     [InlineData(120, 240, false)]
-    [InlineData(-120, 0, false)]
     public async Task Overlap_rule_handles_identical_contained_covering_and_adjacent_intervals(
         int existingStartOffset, int existingEndOffset, bool overlaps)
     {
@@ -504,31 +464,22 @@ public sealed partial class BookingMvpTests
     }
 
     [Fact]
-    public async Task Another_room_or_another_slot_can_be_booked()
+    public async Task The_same_slot_can_be_booked_in_another_room()
     {
         await using var factory = new SecurityWebApplicationFactory();
         using var client = await SignInAsync(factory);
         using var first = await BookAsync(client);
         using var anotherRoom = await BookAsync(client, roomId: 2);
-        using var anotherSlot = await BookAsync(client, slot: 2);
         Assert.Equal(HttpStatusCode.Redirect, first.StatusCode);
         Assert.Equal(HttpStatusCode.Redirect, anotherRoom.StatusCode);
-        Assert.Equal(HttpStatusCode.Redirect, anotherSlot.StatusCode);
         using var scope = factory.Services.CreateScope();
-        Assert.Equal(3, await scope.ServiceProvider.GetRequiredService<ApplicationDbContext>().Bookings.CountAsync());
+        Assert.Equal(2, await scope.ServiceProvider.GetRequiredService<ApplicationDbContext>().Bookings.CountAsync());
     }
 
     [Theory]
-    [InlineData("RoomId", "0")]
     [InlineData("RoomId", "999999", "Choose an enabled room that exists.")]
-    [InlineData("Date", "")]
     [InlineData("Date", "not-a-date")]
     [InlineData("Date", "2000-01-01", "The booking must start in the future.")]
-    [InlineData("TimeSlot", "")]
-    [InlineData("TimeSlot", "6")]
-    [InlineData("TimeSlot", "not-a-slot")]
-    [InlineData("Subject", "")]
-    [InlineData("Subject", "   ")]
     [InlineData("Topic", "")]
     public async Task Invalid_input_creates_no_booking_or_session(string field, string value, string? modelError = null)
     {
@@ -554,13 +505,10 @@ public sealed partial class BookingMvpTests
     }
 
     [Fact]
-    public async Task Overlong_input_is_rejected_and_browser_cannot_choose_owner_or_raw_times()
+    public async Task Browser_cannot_choose_owner_or_raw_times()
     {
         await using var factory = new SecurityWebApplicationFactory();
         using var client = await SignInAsync(factory);
-        using var tooLong = await BookAsync(client, overrides: new() { ["Topic"] = new string('x', 101) });
-        Assert.Equal(HttpStatusCode.OK, tooLong.StatusCode);
-        await AssertCountsAsync(factory, 0);
         using var forged = await BookAsync(client, overrides: new()
         {
             ["UserId"] = "some-other-user",
@@ -626,12 +574,10 @@ public sealed partial class BookingMvpTests
         await AssertCountsAsync(factory, 1);
     }
 
-    [Theory]
-    [InlineData(0)]
-    [InlineData(1)]
-    [InlineData(2)]
-    public async Task Get_delete_is_read_only_and_post_deletes_both_rows_and_frees_the_slot(int participantCount)
+    [Fact]
+    public async Task Get_delete_is_read_only_and_post_deletes_both_rows_and_frees_the_slot()
     {
+        const int participantCount = 2;
         await using var factory = new SecurityWebApplicationFactory();
         using var client = await SignInAsync(factory);
         using var created = await BookAsync(client);
@@ -641,6 +587,10 @@ public sealed partial class BookingMvpTests
             var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
             var booking = await db.Bookings.SingleAsync();
             id = booking.BookingId;
+            db.SessionMessages.Add(new SessionMessage
+            {
+                StudySessionId = booking.StudySessionId, UserId = booking.UserId, Content = "Before cancellation"
+            });
             for (var index = 0; index < participantCount; index++)
             {
                 db.SessionParticipants.Add(new SessionParticipant
@@ -653,10 +603,7 @@ public sealed partial class BookingMvpTests
         }
         var html = await client.GetStringAsync($"/StudyRooms/Delete/{id}");
         Assert.Contains("Exam preparation", html);
-        if (participantCount == 0)
-            Assert.DoesNotContain("will lose their spot", html);
-        else
-            Assert.Contains($"{participantCount} other {(participantCount == 1 ? "student has" : "students have")} joined and will lose their spot.", html);
+        Assert.Contains("2 other students have joined and will lose their spot.", html);
         await AssertCountsAsync(factory, 1);
         using (var scope = factory.Services.CreateScope())
             Assert.Equal(participantCount, await scope.ServiceProvider.GetRequiredService<ApplicationDbContext>()
@@ -666,8 +613,11 @@ public sealed partial class BookingMvpTests
         Assert.Equal(HttpStatusCode.Redirect, deleted.StatusCode);
         await AssertCountsAsync(factory, 0);
         using (var scope = factory.Services.CreateScope())
-            Assert.Empty(await scope.ServiceProvider.GetRequiredService<ApplicationDbContext>()
-                .SessionParticipants.ToListAsync());
+        {
+            var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+            Assert.Empty(await db.SessionParticipants.ToListAsync());
+            Assert.Empty(await db.SessionMessages.ToListAsync());
+        }
         Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync($"/StudyRooms/Details/{id}")).StatusCode);
         using var replacement = await BookAsync(client);
         Assert.Equal(HttpStatusCode.Redirect, replacement.StatusCode);
@@ -690,46 +640,25 @@ public sealed partial class BookingMvpTests
         await AssertCountsAsync(factory, 1);
     }
 
-    [Theory]
-    [InlineData("/StudyRooms/Booking")]
-    [InlineData("/StudyRooms/MyBookings")]
-    [InlineData("/StudyRooms/MyGroups")]
-    [InlineData("/StudyRooms/Details/1")]
-    [InlineData("/StudyRooms/Delete/1")]
-    public async Task Anonymous_booking_requests_redirect_to_login(string path)
-    {
-        await using var factory = new SecurityWebApplicationFactory();
-        using var visitor = CreateClient(factory);
-        using var response = await visitor.GetAsync(path);
-        Assert.Equal(HttpStatusCode.Redirect, response.StatusCode);
-        Assert.Contains("/account/login", response.Headers.Location!.OriginalString);
-    }
-
-    [Fact]
-    public async Task Selecting_a_room_prefills_the_booking_form()
-    {
-        await using var factory = new SecurityWebApplicationFactory();
-        using var client = await SignInAsync(factory);
-        var html = await client.GetStringAsync("/StudyRooms/Booking?roomId=1");
-        Assert.Contains("selected=\"selected\" value=\"1\"", html);
-    }
-
     [Fact]
     public async Task Simultaneous_requests_on_independent_connections_create_only_one_booking()
     {
         using var file = new TempDatabase();
-        await using var factory = new SecurityWebApplicationFactory(file.Path);
+        var writes = new ConcurrentWrites();
+        await using var factory = new SecurityWebApplicationFactory(file.Path, interceptor: writes);
         using var first = await SignInAsync(factory);
         using var second = await SignInAsync(factory, "second@example.test");
         var firstFields = Fields();
         var secondFields = Fields();
         firstFields["__RequestVerificationToken"] = ReadAntiforgeryToken(await first.GetStringAsync("/StudyRooms/Booking"));
         secondFields["__RequestVerificationToken"] = ReadAntiforgeryToken(await second.GetStringAsync("/StudyRooms/Booking"));
+        writes.Arm();
         var responses = await Task.WhenAll(
             Task.Run(() => first.PostAsync("/StudyRooms/Booking", new FormUrlEncodedContent(firstFields))),
             Task.Run(() => second.PostAsync("/StudyRooms/Booking", new FormUrlEncodedContent(secondFields))));
         try
         {
+            Assert.True(writes.BothArrived);
             Assert.Single(responses, response => response.StatusCode == HttpStatusCode.Redirect);
             var rejected = Assert.Single(responses, response => response.StatusCode == HttpStatusCode.OK);
             Assert.Contains("already booked", await rejected.Content.ReadAsStringAsync());

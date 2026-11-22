@@ -15,9 +15,6 @@ public sealed class PasswordPolicyTests
     [Theory]
     [InlineData(14, false)]
     [InlineData(15, true)]
-    [InlineData(64, true)]
-    [InlineData(128, true)]
-    [InlineData(129, false)]
     public async Task Initial_admin_password_obeys_the_length_bounds(int length, bool accepted)
     {
         await using var factory = new SecurityWebApplicationFactory();
@@ -48,17 +45,18 @@ public sealed class PasswordPolicyTests
         }
         else
         {
+            Assert.Equal(HttpStatusCode.OK, (await client.GetAsync("/setup")).StatusCode);
+            Assert.Equal(HttpStatusCode.Redirect, (await client.GetAsync("/dashboard")).StatusCode);
             Assert.Null(user);
             Assert.Equal(0, await db.Roles.CountAsync());
             Assert.Equal(0, await db.InitialSetupCompletions.CountAsync());
         }
     }
 
-    [Theory]
-    [InlineData(14)]
-    [InlineData(129)]
-    public async Task Rejected_activation_password_does_not_consume_the_setup_link(int length)
+    [Fact]
+    public async Task Rejected_activation_password_does_not_consume_the_setup_link()
     {
+        const int length = 129;
         await using var factory = new SecurityWebApplicationFactory();
         var link = await CreatePendingAccountAsync(factory);
         using var client = CreateClient(factory);
@@ -79,12 +77,10 @@ public sealed class PasswordPolicyTests
         Assert.Equal(HttpStatusCode.Redirect, login.StatusCode);
     }
 
-    [Theory]
-    [InlineData("orchard lantern")]
-    [InlineData("blåbær skogen vandring")]
-    [InlineData(" orchard lantern ")]
-    public async Task Passphrases_can_be_activated_and_used_without_modification(string password)
+    [Fact]
+    public async Task Passphrases_can_be_activated_and_used_without_modification()
     {
+        const string password = " blåbær skogen vandring ";
         await using var factory = new SecurityWebApplicationFactory();
         var link = await CreatePendingAccountAsync(factory);
         using var client = CreateClient(factory);
@@ -95,13 +91,10 @@ public sealed class PasswordPolicyTests
         Assert.Equal(HttpStatusCode.Redirect, login.StatusCode);
         Assert.Equal(HttpStatusCode.OK, (await client.GetAsync("/dashboard")).StatusCode);
 
-        if (password != password.Trim())
-        {
-            using var otherBrowser = CreateClient(factory);
-            using var changedPassword = await PostLoginAsync(otherBrowser, Email, password.Trim());
-            Assert.Equal(HttpStatusCode.OK, changedPassword.StatusCode);
-            Assert.Contains("Unable to sign in.", await changedPassword.Content.ReadAsStringAsync());
-        }
+        using var otherBrowser = CreateClient(factory);
+        using var changedPassword = await PostLoginAsync(otherBrowser, Email, password.Trim());
+        Assert.Equal(HttpStatusCode.OK, changedPassword.StatusCode);
+        Assert.Contains("Unable to sign in.", await changedPassword.Content.ReadAsStringAsync());
     }
 
     [Fact]

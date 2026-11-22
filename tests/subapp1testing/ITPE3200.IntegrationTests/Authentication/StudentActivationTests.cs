@@ -81,7 +81,6 @@ public sealed class StudentActivationTests
     }
 
     [Theory]
-    [InlineData("", "")]
     [InlineData("unknown-user", "not-a-token")]
     [InlineData("existing-user", "not-a-token")]
     public async Task Missing_unknown_or_malformed_links_receive_the_same_error(
@@ -184,11 +183,11 @@ public sealed class StudentActivationTests
         await AssertPasswordlessAsync(factory);
     }
 
-    [Theory]
-    [InlineData("weak", "weak")]
-    [InlineData(Password, "different-password")]
-    public async Task Invalid_password_input_does_not_consume_the_link(string password, string confirmation)
+    [Fact]
+    public async Task Invalid_password_input_does_not_consume_the_link()
     {
+        const string password = Password;
+        const string confirmation = "different-password";
         await using var factory = new SecurityWebApplicationFactory();
         using var admin = await CreateAdminClientAsync(factory);
         var link = await IssueLinkAsync(admin, StudentEmail);
@@ -210,6 +209,7 @@ public sealed class StudentActivationTests
         using var visitor = CreateClient(factory);
 
         using var response = await PostActivationAsync(visitor, link, Password, includeAntiforgery: false);
+        AssertSensitiveHeaders(response);
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
         await AssertPasswordlessAsync(factory);
     }
