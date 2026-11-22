@@ -6,9 +6,9 @@ and CSS; there is no router, state library, or component framework to learn firs
 
 ## Start the frontend
 
-The root Makefile can now set up and run both apps. From `spa/`, use
-`make -C .. setup`, then `make -C .. run`. Use `make -C .. test-spa` for the frontend
-tests/build, tooling tests, and SPA backend unit tests, or `make -C .. clean` to remove all generated
+The root Makefile can set up and run the SPA API and frontend together. From `spa/`, use
+`make -C .. setup-spa`, then `make -C .. run-spa`. Use `make -C .. test-spa` for the frontend
+tests/build, tooling tests, and SPA backend unit, integration, and browser tests, or `make -C .. clean-spa` to remove all generated
 frontend dependencies/output. See
 [`../../Dokumenter/spa_make_workflow.md`](../../Dokumenter/spa_make_workflow.md)
 for cross-platform prerequisites, individual targets, and cleanup details.
@@ -16,10 +16,10 @@ for cross-platform prerequisites, individual targets, and cleanup details.
 `make -C .. test` also runs the MVC unit, integration, and Playwright browser
 tests. Run `make -C .. setup-mvc-browser` once to install their Chromium browser.
 
-To start with empty local data and reinstall/rebuild both apps, stop any running
-instance with Ctrl+C, then use `make -C .. clean-run` from `spa/`. This deletes the
+To start with empty local data and reinstall and rebuild the API and frontend, stop any running
+instance with Ctrl+C, then use `make -C .. clean-run-spa` from `spa/`. This deletes the
 local test database and its accounts. Setup prints a private setup key; create
-the first administrator yourself through React's setup form. `make -C .. reset`
+the first administrator yourself through React's setup form. `make -C .. reset-spa`
 deletes just that test database. Other databases, User Secrets, and source stay.
 
 The direct frontend commands remain available:

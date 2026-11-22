@@ -282,5 +282,58 @@ class LocalCommandsTests(unittest.TestCase):
         self.assertEqual(kill.call_args_list[1].args, (123, local.signal.SIGKILL))
 
 
+class MvcCommandsTests(unittest.TestCase):
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.web = Path(folder.name) / "mvc"
+        (self.web / "Properties").mkdir(parents=True)
+        (self.web / "Properties/launchSettings.json").write_text(json.dumps({
+            "profiles": {"https": {"applicationUrl": "https://localhost:7207;http://localhost:5175"}},
+        }), encoding="utf-8")
+        (self.web / "appsettings.Development.json").write_text(json.dumps({
+            "ConnectionStrings": {"DefaultConnection": f"Data Source={local.MVC_DATABASE_NAME}"},
+        }), encoding="utf-8")
+        self.database = self.web / local.MVC_DATABASE_NAME
+        self.database.write_text("development data")
+
+    def test_mvc_reset_only_deletes_its_development_database_and_sidecars(self):
+        sidecar = self.database.with_name(f"{self.database.name}-wal")
+        sidecar.touch()
+        spa_database = self.web.parent / "subapp2-automated.db"
+        other_mvc_database = self.web / "itpe3200-assessment.db"
+        for path in (spa_database, other_mvc_database):
+            path.write_text("keep")
+        with (
+            patch.dict(local.os.environ, {}, clear=True), patch.object(local, "MVC_WEB", self.web),
+            patch.object(local, "check_port") as check_port, redirect_stdout(io.StringIO()),
+        ):
+            local.mvc_action("reset-mvc", "dotnet")
+        self.assertEqual([call.args[0] for call in check_port.call_args_list], [7207, 5175])
+        self.assertFalse(self.database.exists())
+        self.assertFalse(sidecar.exists())
+        self.assertEqual([path.read_text() for path in (spa_database, other_mvc_database)], ["keep", "keep"])
+
+    def test_mvc_reset_rejects_database_override(self):
+        with (
+            patch.dict(local.os.environ, {"ConnectionStrings__DefaultConnection": "Data Source=other.db"}, clear=True),
+            patch.object(local, "MVC_WEB", self.web),
+        ):
+            with self.assertRaisesRegex(RuntimeError, "database override"):
+                local.mvc_action("reset-mvc", "dotnet")
+        self.assertEqual(self.database.read_text(), "development data")
+
+    def test_mvc_clean_run_preserves_database_when_build_fails(self):
+        with (
+            patch.dict(local.os.environ, {}, clear=True), patch.object(local, "MVC_WEB", self.web),
+            patch.object(local, "check_port"),
+            patch.object(local.subprocess, "run", side_effect=[None, subprocess.CalledProcessError(1, "build")]) as run,
+        ):
+            with self.assertRaises(subprocess.CalledProcessError):
+                local.mvc_action("clean-run-mvc", "dotnet")
+        self.assertEqual([call.args[0][1] for call in run.call_args_list], ["clean", "build"])
+        self.assertEqual(self.database.read_text(), "development data")
+
+
 if __name__ == "__main__":
     unittest.main()
