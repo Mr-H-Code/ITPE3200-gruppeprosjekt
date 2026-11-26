@@ -25,8 +25,8 @@ public sealed class SessionService(ApplicationDbContext db, BookingClock clock) 
         var query = Related().AsNoTracking().Where(s => s.EndTime > now && s.AllowParticipants > 0 && s.Room.IsAvailable);
         if (!string.IsNullOrWhiteSpace(filters.Subject))
         {
-            var subject = filters.Subject.Trim().ToLower();
-            query = query.Where(s => s.Subject.ToLower().Contains(subject));
+            var subject = ApplicationDbContext.FoldCase(filters.Subject.Trim());
+            query = query.Where(s => ApplicationDbContext.FoldCase(s.Subject).Contains(subject));
         }
         if (filters.RoomId.HasValue) query = query.Where(s => s.RoomId == filters.RoomId.Value);
         if (filters.Floor.HasValue) query = query.Where(s => s.Room.Floor == filters.Floor.Value);

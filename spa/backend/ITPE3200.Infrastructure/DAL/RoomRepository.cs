@@ -120,8 +120,8 @@ public class RoomRepository : IRoomRepository
                 "The room must hold the owner and participants of its upcoming sessions.");
 
         var name = input.Name.Trim();
-        var lowerName = name.ToLower();
-        if (await _db.Rooms.AnyAsync(r => r.Name.ToLower() == lowerName && r.RoomId != (id ?? 0), cancellationToken))
+        var foldedName = ApplicationDbContext.FoldCase(name);
+        if (await _db.Rooms.AnyAsync(r => ApplicationDbContext.FoldCase(r.Name) == foldedName && r.RoomId != (id ?? 0), cancellationToken))
             throw StudyRoomPolicy.Conflict("room_name_taken", $"A room named {name} already exists.");
 
         room.Name = name;

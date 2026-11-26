@@ -131,8 +131,9 @@ public class RoomRepository : IRoomRepository
                 return new RoomSaveResult(RoomSaveStatus.RoomTooSmall);
 
             var name = input.Name.Trim();
+            var foldedName = ApplicationDbContext.FoldCase(name);
             if (await _db.Rooms.AnyAsync(item =>
-                    item.Name.ToLower() == name.ToLower() &&
+                    ApplicationDbContext.FoldCase(item.Name) == foldedName &&
                     item.RoomId != (id ?? 0),
                     cancellationToken))
                 return new RoomSaveResult(RoomSaveStatus.NameTaken);

@@ -50,6 +50,10 @@ if (string.IsNullOrWhiteSpace(jwtIssuer) || string.IsNullOrWhiteSpace(jwtAudienc
         "Configure Jwt:Issuer, Jwt:Audience and a Jwt:Key of at least 32 UTF-8 bytes using User Secrets or environment variables.");
 }
 
+var jwtSettings = new JwtSigningSettings(jwtIssuer, jwtAudience, new SigningCredentials(
+    new SymmetricSecurityKey(Encoding.UTF8.GetBytes(jwtKey)), SecurityAlgorithms.HmacSha256));
+builder.Services.AddSingleton(jwtSettings);
+
 builder.Services.AddAuthentication(options =>
 {
     options.DefaultAuthenticateScheme = JwtBearerDefaults.AuthenticationScheme;
@@ -65,9 +69,9 @@ builder.Services.AddAuthentication(options =>
         ValidateAudience = true,
         ValidateLifetime = true,
         ValidateIssuerSigningKey = true,
-        ValidIssuer = jwtIssuer,
-        ValidAudience = jwtAudience,
-        IssuerSigningKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(jwtKey)),
+        ValidIssuer = jwtSettings.Issuer,
+        ValidAudience = jwtSettings.Audience,
+        IssuerSigningKey = jwtSettings.Credentials.Key,
         ValidAlgorithms = [SecurityAlgorithms.HmacSha256],
         NameClaimType = "email",
         RoleClaimType = "role",
