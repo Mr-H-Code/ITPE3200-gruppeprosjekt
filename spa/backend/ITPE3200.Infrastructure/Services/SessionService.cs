@@ -154,8 +154,8 @@ public sealed class SessionService(ApplicationDbContext db, BookingClock clock) 
         if (afterId < 0 || take is < 1 or > 100)
             throw StudyRoomPolicy.Invalid("invalid_cursor", "afterId must be nonnegative and take must be 1-100.");
         await RequireMembership(userId, id, ct);
-        var messages = await db.SessionMessages.AsNoTracking()
-            .Where(m => m.StudySessionId == id && m.SessionMessageId > afterId)
+        var messages = await MemberMessages(userId, id)
+            .Where(m => m.SessionMessageId > afterId)
             .OrderBy(m => m.SessionMessageId).Take(take).ToListAsync(ct);
         var authorIds = messages.Select(m => m.UserId).Distinct().ToArray();
         var authors = await db.Users.AsNoTracking().Where(u => authorIds.Contains(u.Id))
@@ -167,8 +167,8 @@ public sealed class SessionService(ApplicationDbContext db, BookingClock clock) 
     public async Task<SessionMessageSummary> GetMessage(string userId, int id, int messageId, CancellationToken ct)
     {
         await RequireMembership(userId, id, ct);
-        var message = await db.SessionMessages.AsNoTracking()
-            .SingleOrDefaultAsync(m => m.StudySessionId == id && m.SessionMessageId == messageId, ct)
+        var message = await MemberMessages(userId, id)
+            .SingleOrDefaultAsync(m => m.SessionMessageId == messageId, ct)
             ?? throw StudyRoomPolicy.Missing();
         return await MessageSummary(message, userId, ct);
     }
@@ -203,6 +203,11 @@ public sealed class SessionService(ApplicationDbContext db, BookingClock clock) 
         await db.SaveChangesAsync(ct);
         await transaction.CommitAsync(ct);
     }
+
+    private IQueryable<SessionMessage> MemberMessages(string userId, int sessionId) =>
+        db.SessionMessages.AsNoTracking().Where(m => m.StudySessionId == sessionId &&
+            (m.StudySession.CreatedByUserId == userId ||
+             m.StudySession.Participants.Any(p => p.UserId == userId)));
 
     private async Task<SessionMessage> OwnedMessage(string userId, int id, int messageId, CancellationToken ct) =>
         await db.SessionMessages.SingleOrDefaultAsync(m =>

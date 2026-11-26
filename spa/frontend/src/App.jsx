@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { request } from './api.js';
-import { readSession, saveSession } from './session.js';
+import { readSession, saveSession, readPage, savePage } from './session.js';
 import { Login, Activation } from './Auth.jsx';
 import { Rooms, Bookings } from './Bookings.jsx';
 import { Groups } from './Sessions.jsx';
@@ -11,9 +11,9 @@ export default function App() {
   const [session, setSession] = useState(readSession);
   const [checking, setChecking] = useState(Boolean(session));
   // Remember the open tab so a browser reload keeps the user on the same screen.
-  const [page, setPageState] = useState(() => sessionStorage.getItem('study-room-page') || 'Rooms');
+  const [page, setPageState] = useState(readPage);
   const setPage = useCallback(name => {
-    sessionStorage.setItem('study-room-page', name);
+    savePage(name);
     setPageState(name);
   }, []);
   const [notice, setNotice] = useState('');
@@ -21,7 +21,7 @@ export default function App() {
   const [activation, setActivation] = useState(() => {
     const path = window.location.pathname;
     if (path !== '/activate' && path !== '/reset-password') return null;
-    const params = new URLSearchParams(window.location.search);
+    const params = new URLSearchParams(window.location.hash.slice(1) || window.location.search);
     return { userId: params.get('userId') || '', token: params.get('token') || '', reset: path === '/reset-password' };
   });
 

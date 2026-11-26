@@ -29,7 +29,10 @@ internal static class ApiChecks
 
     public static ActivateStudentDto LinkInput(string url, string password = ApiApplication.Password)
     {
-        var query = QueryHelpers.ParseQuery(new Uri(url).Query);
+        var uri = new Uri(url);
+        Assert.Empty(uri.Query);
+        Assert.StartsWith("#", uri.Fragment);
+        var query = QueryHelpers.ParseQuery(uri.Fragment[1..]);
         return new ActivateStudentDto
         {
             UserId = query["userId"].ToString(), Token = query["token"].ToString(),

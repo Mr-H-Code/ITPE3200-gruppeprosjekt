@@ -3,7 +3,6 @@ using ITPE3200.Api.DTOs;
 using ITPE3200.Core.Workflows;
 using ITPE3200.Infrastructure.Data;
 using Microsoft.AspNetCore.Identity;
-using Microsoft.AspNetCore.WebUtilities;
 using Microsoft.EntityFrameworkCore;
 
 namespace ITPE3200.Api.Services;
@@ -134,8 +133,7 @@ public sealed class StudentAccountService : IStudentAccountService
     }
 
     private static string Link(string origin, string path, string userId, string token) =>
-        QueryHelpers.AddQueryString(origin.TrimEnd('/') + path,
-            new Dictionary<string, string?> { ["userId"] = userId, ["token"] = token });
+        $"{origin.TrimEnd('/')}{path}#userId={Uri.EscapeDataString(userId)}&token={Uri.EscapeDataString(token)}";
 
     public async Task Activate(ActivateStudentDto input, CancellationToken cancellationToken)
     {
