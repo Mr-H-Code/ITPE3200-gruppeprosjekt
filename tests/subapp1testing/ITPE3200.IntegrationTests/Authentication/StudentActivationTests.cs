@@ -20,6 +20,22 @@ public sealed class StudentActivationTests
     private const string InvalidLinkMessage = "This setup link is invalid or has expired.";
 
     [Fact]
+    public async Task Student_invitations_exclude_passwordless_administrators()
+    {
+        await using var factory = new SecurityWebApplicationFactory();
+        using var admin = await CreateAdminClientAsync(factory);
+        using var scope = factory.Services.CreateScope();
+        var users = scope.ServiceProvider.GetRequiredService<UserManager<IdentityUser>>();
+        var imported = new IdentityUser { UserName = StudentEmail, Email = StudentEmail };
+        Assert.True((await users.CreateAsync(imported)).Succeeded);
+        Assert.True((await users.AddToRoleAsync(imported, "Admin")).Succeeded);
+
+        using var response = await SubmitAccountAsync(admin, StudentEmail);
+        Assert.Contains("Choose a student account.", await response.Content.ReadAsStringAsync());
+        Assert.False(await users.HasPasswordAsync(imported));
+    }
+
+    [Fact]
     public async Task Admin_receives_a_private_link_using_the_configured_origin()
     {
         await using var factory = new SecurityWebApplicationFactory();
