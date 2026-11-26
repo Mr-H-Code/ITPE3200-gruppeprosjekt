@@ -36,7 +36,7 @@ public class StudySessionRepository : IStudySessionRepository
         try
         {
             return await WithRelations().AsNoTracking()
-                .Where(s => s.AllowParticipants > 0 && s.EndTime > DateTime.Now)
+                .Where(s => s.AllowParticipants > 0 && s.Room.IsAvailable && s.EndTime > DateTime.Now)
                 .OrderBy(s => s.StartTime)
                 .ToListAsync();
         }

@@ -97,7 +97,10 @@ public sealed class StudyRoomsController(
         var userId = users.GetUserId(User);
         if (userId is null)
             return Challenge();
-        return View((await bookings.GetByUser(userId))?.ToList() ?? []);
+        var mine = await bookings.GetByUser(userId);
+        return mine is null
+            ? StatusCode(503, "Your bookings could not be loaded. Please try again shortly.")
+            : View(mine.ToList());
     }
 
     [HttpGet]
@@ -364,7 +367,10 @@ public sealed class StudyRoomsController(
 
     private async Task<IActionResult> BookingViewAsync(BookingInput input, CancellationToken cancellationToken)
     {
-        input.Rooms = (await rooms.GetAvailable())?.ToList() ?? [];
+        var available = await rooms.GetAvailable();
+        if (available is null)
+            return StatusCode(503, "Available rooms could not be loaded. Please try again shortly.");
+        input.Rooms = available.ToList();
         return View("Booking", input);
     }
 

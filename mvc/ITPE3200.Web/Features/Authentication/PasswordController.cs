@@ -52,6 +52,10 @@ public sealed class PasswordController(
         IdentityResult result;
         try
         {
+            // Identity persists these fields and the new hash in the same concurrency-checked update.
+            // FindResetUserAsync already excluded administratively suspended accounts.
+            user.LockoutEnd = null;
+            user.AccessFailedCount = 0;
             result = await users.ResetPasswordAsync(user, input.Token, input.Password);
         }
         catch (DbUpdateException exception) when (

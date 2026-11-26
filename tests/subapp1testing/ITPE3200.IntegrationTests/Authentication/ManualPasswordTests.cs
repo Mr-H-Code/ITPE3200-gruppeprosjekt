@@ -97,6 +97,28 @@ public sealed class ManualPasswordTests
         Assert.Empty(await users.GetRolesAsync(user));
     }
 
+    [Fact]
+    public async Task Recovery_of_a_temporarily_locked_student_allows_immediate_sign_in()
+    {
+        await using var factory = new SecurityWebApplicationFactory();
+        await factory.CreateAdminAsync(Admin, Password);
+        await factory.CreateStudentAsync(Student, Password);
+        using var admin = await SignedInAsync(factory, Admin);
+        var link = await ResetLinkAsync(admin);
+        using (var scope = factory.Services.CreateScope())
+        {
+            var users = scope.ServiceProvider.GetRequiredService<UserManager<IdentityUser>>();
+            var user = (await users.FindByEmailAsync(Student))!;
+            Assert.True((await users.SetLockoutEndDateAsync(user, DateTimeOffset.UtcNow.AddMinutes(10))).Succeeded);
+        }
+
+        using var visitor = CreateClient(factory);
+        using var reset = await FormAsync(visitor, "/account/reset-password", ResetForm(link));
+        Assert.Equal("/account/login", reset.Headers.Location?.OriginalString);
+        using var login = await PostLoginAsync(visitor, Student, NewPassword);
+        Assert.Equal("/dashboard", login.Headers.Location?.OriginalString);
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
