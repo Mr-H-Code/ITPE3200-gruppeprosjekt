@@ -141,6 +141,17 @@ public sealed class BookingTests
     }
 
     [Fact]
+    public async Task Room_search_rejects_slots_that_have_already_started()
+    {
+        await using var app = await ApiApplication.StartAsync();
+        using var owner = await app.SignedInAsync();
+        var pastDate = ApiApplication.BookingDate.AddDays(-2);
+        var path = $"/api/rooms/search?date={pastDate:yyyy-MM-dd}&timeSlot=1";
+
+        await ProblemAsync(await owner.GetAsync(path), HttpStatusCode.BadRequest, "booking_in_past");
+    }
+
+    [Fact]
     public async Task Competing_reservations_commit_only_one_booking_and_session()
     {
         await using var app = await ApiApplication.StartAsync();

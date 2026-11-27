@@ -69,6 +69,11 @@ GET {{baseUrl}}/api/rooms/search?date=2026-12-01&timeSlot=1&minCapacity=4
 Authorization: Bearer {{token}}
 Accept: application/json
 
+### A slot in the past is rejected (400 with code booking_in_past)
+GET {{baseUrl}}/api/rooms/search?date=2000-01-01&timeSlot=1
+Authorization: Bearer {{token}}
+Accept: application/json
+
 ### Paginate search results
 GET {{baseUrl}}/api/rooms/search?page=2&pageSize=5
 Authorization: Bearer {{token}}

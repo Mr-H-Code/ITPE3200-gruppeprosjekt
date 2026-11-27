@@ -11,7 +11,6 @@ public class DashboardViewModel
     public List<StudySession> StudySessions { get; set;} = new List<StudySession>();
     public List<Booking> Bookings { get; set;} = new List<Booking>();
 
-    // Vi kan legge til en midlertidlig teller som teller antall ledige rom
     public int AvailableRoomCount => Rooms.Count(room => room.IsAvailable);
 
     
