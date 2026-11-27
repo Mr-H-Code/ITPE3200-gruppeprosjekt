@@ -112,6 +112,19 @@ public sealed class BookingTests
     }
 
     [Fact]
+    public async Task Room_search_and_duplicate_checks_support_Norwegian_letters()
+    {
+        await using var app = await ApiApplication.StartAsync();
+        using var admin = await app.SignedInAsync(ApiApplication.Admin);
+        var room = new RoomInputDto { Name = "Øst", Capacity = 3, IsAvailable = true };
+        var created = await ReadAsync<RoomDto>(await admin.PostAsJsonAsync("/api/rooms", room), HttpStatusCode.Created);
+        var matches = await admin.GetFromJsonAsync<RoomDto[]>("/api/rooms/search?name=%C3%B8st");
+        Assert.Equal(created.RoomId, Assert.Single(matches!).RoomId);
+        await ProblemAsync(await admin.PostAsJsonAsync("/api/rooms", room with { Name = "øst" }),
+            HttpStatusCode.Conflict, "room_name_taken");
+    }
+
+    [Fact]
     public async Task Search_combines_room_filters_pagination_and_availability()
     {
         await using var app = await ApiApplication.StartAsync();

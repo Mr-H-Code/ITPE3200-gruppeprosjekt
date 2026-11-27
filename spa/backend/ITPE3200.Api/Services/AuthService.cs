@@ -1,28 +1,29 @@
 using System.IdentityModel.Tokens.Jwt;
 using System.Security.Claims;
-using System.Text;
 using ITPE3200.Api.DTOs;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.IdentityModel.Tokens;
 
 namespace ITPE3200.Api.Services;
 
+public sealed record JwtSigningSettings(string Issuer, string Audience, SigningCredentials Credentials);
+
 public sealed class AuthService : IAuthService
 {
     private readonly UserManager<IdentityUser> _users;
     private readonly SignInManager<IdentityUser> _signIn;
-    private readonly IConfiguration _configuration;
+    private readonly JwtSigningSettings _jwt;
     private readonly ILogger<AuthService> _logger;
 
     public AuthService(
         UserManager<IdentityUser> users,
         SignInManager<IdentityUser> signIn,
-        IConfiguration configuration,
+        JwtSigningSettings jwt,
         ILogger<AuthService> logger)
     {
         _users = users;
         _signIn = signIn;
-        _configuration = configuration;
+        _jwt = jwt;
         _logger = logger;
     }
 
@@ -59,16 +60,13 @@ public sealed class AuthService : IAuthService
 
         var now = DateTimeOffset.UtcNow;
         var expires = now.AddHours(1);
-        var key = _configuration["Jwt:Key"]
-            ?? throw new InvalidOperationException("JWT key is missing.");
         var token = new JwtSecurityToken(
-            issuer: _configuration["Jwt:Issuer"],
-            audience: _configuration["Jwt:Audience"],
+            issuer: _jwt.Issuer,
+            audience: _jwt.Audience,
             claims: claims,
             notBefore: now.UtcDateTime,
             expires: expires.UtcDateTime,
-            signingCredentials: new SigningCredentials(
-                new SymmetricSecurityKey(Encoding.UTF8.GetBytes(key)), SecurityAlgorithms.HmacSha256));
+            signingCredentials: _jwt.Credentials);
 
         cancellationToken.ThrowIfCancellationRequested();
         _logger.LogInformation("User {UserId} signed in to the API.", user.Id);

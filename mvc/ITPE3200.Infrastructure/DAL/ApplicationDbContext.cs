@@ -4,6 +4,7 @@ using ITPE3200.Core.Bookings;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Data.Sqlite;
 
 namespace ITPE3200.Infrastructure.Data;
 
@@ -30,7 +31,13 @@ public sealed class ApplicationDbContext : IdentityDbContext<IdentityUser>
     public ApplicationDbContext(DbContextOptions<ApplicationDbContext> options)
         : base(options)
     {
+        if (Database.GetDbConnection() is SqliteConnection sqlite)
+            sqlite.CreateFunction<string, string>("itpe_upper", FoldCase, isDeterministic: true);
     }
+
+    // Use identical Unicode casing for SQLite columns and incoming search text.
+    [DbFunction("itpe_upper", IsBuiltIn = true)]
+    public static string FoldCase(string text) => text.ToUpperInvariant();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {

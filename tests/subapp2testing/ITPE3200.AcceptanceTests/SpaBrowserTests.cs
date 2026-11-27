@@ -15,6 +15,19 @@ namespace Subapp2.AcceptanceTests;
 public sealed class SpaBrowserTests(BrowserFixture browser, ITestOutputHelper output) : IClassFixture<BrowserFixture>
 {
     [Fact]
+    public Task Restoring_after_a_temporary_outage_keeps_the_session() => RunAsync(async (_, page, _) =>
+    {
+        await SignInAsync(page, ApiApplication.Student);
+        await page.RouteAsync("**/api/auth/me", route => route.FulfillAsync(new() { Status = 503 }));
+        await page.ReloadAsync();
+        await Expect(page.GetByRole(AriaRole.Alert)).ToContainTextAsync("Could not check your session");
+        await Expect(page.GetByRole(AriaRole.Navigation, new() { Name = "Main navigation" })).ToHaveCountAsync(0);
+        await page.UnrouteAsync("**/api/auth/me");
+        await page.GetByRole(AriaRole.Button, new() { Name = "Retry" }).ClickAsync();
+        await Expect(page.GetByRole(AriaRole.Navigation, new() { Name = "Main navigation" })).ToBeVisibleAsync();
+    });
+
+    [Fact]
     public Task Reload_restores_the_current_tab_and_server_revocation_returns_to_sign_in() => RunAsync(async (app, page, _) =>
     {
         await SignInAsync(page, ApiApplication.Student);

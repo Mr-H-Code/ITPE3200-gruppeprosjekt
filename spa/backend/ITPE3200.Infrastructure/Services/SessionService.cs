@@ -25,8 +25,8 @@ public sealed class SessionService(ApplicationDbContext db, BookingClock clock) 
         var query = Related().AsNoTracking().Where(s => s.EndTime > now && s.AllowParticipants > 0 && s.Room.IsAvailable);
         if (!string.IsNullOrWhiteSpace(filters.Subject))
         {
-            var subject = filters.Subject.Trim().ToLower();
-            query = query.Where(s => s.Subject.ToLower().Contains(subject));
+            var subject = ApplicationDbContext.FoldCase(filters.Subject.Trim());
+            query = query.Where(s => ApplicationDbContext.FoldCase(s.Subject).Contains(subject));
         }
         if (filters.RoomId.HasValue) query = query.Where(s => s.RoomId == filters.RoomId.Value);
         if (filters.Floor.HasValue) query = query.Where(s => s.Room.Floor == filters.Floor.Value);
@@ -70,16 +70,6 @@ public sealed class SessionService(ApplicationDbContext db, BookingClock clock) 
         return sessions.Select(s => Summary(s, userId)).ToArray();
     }
 
-    public async Task<IReadOnlyList<SessionSummary>> Browse(string userId, int page, int pageSize, CancellationToken ct)
-    {
-        var skip = StudyRoomPolicy.Skip(page, pageSize);
-        var now = clock.Now;
-        var sessions = await Related().AsNoTracking()
-            .Where(s => s.EndTime > now && (s.AllowParticipants > 0 || s.CreatedByUserId == userId || s.Participants.Any(p => p.UserId == userId)))
-            .OrderBy(s => s.StartTime).ThenBy(s => s.StudySessionId).Skip(skip).Take(pageSize).ToListAsync(ct);
-        return sessions.Select(s => Summary(s, userId)).ToArray();
-    }
-
     public async Task<SessionSummary> Join(string userId, int id, CancellationToken ct)
     {
         await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, ct);
@@ -112,22 +102,7 @@ public sealed class SessionService(ApplicationDbContext db, BookingClock clock) 
         await transaction.CommitAsync(ct);
     }
 
-    public async Task<IReadOnlyList<ChatMessage>> Messages(string userId, int id, int afterId, int take, CancellationToken ct)
-    {
-        if (afterId < 0 || take is < 1 or > 100)
-            throw StudyRoomPolicy.Invalid("invalid_cursor", "afterId must be nonnegative and take must be 1-100.");
-        await RequireMembership(userId, id, ct);
-        return await (from m in db.SessionMessages.AsNoTracking()
-                      join user in db.Users.AsNoTracking() on m.UserId equals user.Id into senders
-                      from sender in senders.DefaultIfEmpty()
-                      where m.StudySessionId == id && m.SessionMessageId > afterId
-                      orderby m.SessionMessageId
-                      select new ChatMessage(m.SessionMessageId, m.Content, DateTime.SpecifyKind(m.CreatedAt, DateTimeKind.Utc),
-                          sender == null ? "Unknown user" : sender.Email ?? "Unknown user"))
-            .Take(take).ToListAsync(ct);
-    }
-
-    public async Task<ChatMessage> Send(string userId, int id, string content, CancellationToken ct)
+    public async Task<SessionMessageSummary> CreateMessage(string userId, int id, string content, CancellationToken ct)
     {
         content = StudyRoomPolicy.Text(content, 1000, "content");
         // Membership check and write share the lock with Leave/Delete.
@@ -138,7 +113,7 @@ public sealed class SessionService(ApplicationDbContext db, BookingClock clock) 
         await db.SaveChangesAsync(ct);
         var name = await db.Users.Where(u => u.Id == userId).Select(u => u.Email).SingleOrDefaultAsync(ct) ?? "Unknown user";
         await transaction.CommitAsync(ct);
-        return new ChatMessage(message.SessionMessageId, content, message.CreatedAt, name);
+        return MessageSummary(message, userId, name);
     }
 
     private async Task RequireMembership(string userId, int id, CancellationToken ct)
@@ -154,8 +129,8 @@ public sealed class SessionService(ApplicationDbContext db, BookingClock clock) 
         if (afterId < 0 || take is < 1 or > 100)
             throw StudyRoomPolicy.Invalid("invalid_cursor", "afterId must be nonnegative and take must be 1-100.");
         await RequireMembership(userId, id, ct);
-        var messages = await db.SessionMessages.AsNoTracking()
-            .Where(m => m.StudySessionId == id && m.SessionMessageId > afterId)
+        var messages = await MemberMessages(userId, id)
+            .Where(m => m.SessionMessageId > afterId)
             .OrderBy(m => m.SessionMessageId).Take(take).ToListAsync(ct);
         var authorIds = messages.Select(m => m.UserId).Distinct().ToArray();
         var authors = await db.Users.AsNoTracking().Where(u => authorIds.Contains(u.Id))
@@ -167,18 +142,10 @@ public sealed class SessionService(ApplicationDbContext db, BookingClock clock) 
     public async Task<SessionMessageSummary> GetMessage(string userId, int id, int messageId, CancellationToken ct)
     {
         await RequireMembership(userId, id, ct);
-        var message = await db.SessionMessages.AsNoTracking()
-            .SingleOrDefaultAsync(m => m.StudySessionId == id && m.SessionMessageId == messageId, ct)
+        var message = await MemberMessages(userId, id)
+            .SingleOrDefaultAsync(m => m.SessionMessageId == messageId, ct)
             ?? throw StudyRoomPolicy.Missing();
         return await MessageSummary(message, userId, ct);
-    }
-
-    public async Task<SessionMessageSummary> CreateMessage(
-        string userId, int id, string content, CancellationToken ct)
-    {
-        var message = await Send(userId, id, content, ct);
-        return new SessionMessageSummary(message.Id, message.Content,
-            new DateTimeOffset(message.CreatedAtUtc, TimeSpan.Zero), message.SenderName, true);
     }
 
     public async Task<SessionMessageSummary> UpdateMessage(
@@ -203,6 +170,11 @@ public sealed class SessionService(ApplicationDbContext db, BookingClock clock) 
         await db.SaveChangesAsync(ct);
         await transaction.CommitAsync(ct);
     }
+
+    private IQueryable<SessionMessage> MemberMessages(string userId, int sessionId) =>
+        db.SessionMessages.AsNoTracking().Where(m => m.StudySessionId == sessionId &&
+            (m.StudySession.CreatedByUserId == userId ||
+             m.StudySession.Participants.Any(p => p.UserId == userId)));
 
     private async Task<SessionMessage> OwnedMessage(string userId, int id, int messageId, CancellationToken ct) =>
         await db.SessionMessages.SingleOrDefaultAsync(m =>

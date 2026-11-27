@@ -8,6 +8,11 @@ namespace ITPE3200.Web.Features.Dashboard;
 public sealed class DashboardController(IRoomRepository rooms) : Controller
 {
     [HttpGet("")]
-    public async Task<IActionResult> Index() =>
-        View(new DashboardViewModel { Rooms = (await rooms.GetAvailable())?.ToList() ?? [] });
+    public async Task<IActionResult> Index()
+    {
+        var available = await rooms.GetAvailable();
+        return available is null
+            ? StatusCode(503, "Available rooms could not be loaded. Please try again shortly.")
+            : View(new DashboardViewModel { Rooms = available.ToList() });
+    }
 }

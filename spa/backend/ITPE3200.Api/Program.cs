@@ -50,6 +50,10 @@ if (string.IsNullOrWhiteSpace(jwtIssuer) || string.IsNullOrWhiteSpace(jwtAudienc
         "Configure Jwt:Issuer, Jwt:Audience and a Jwt:Key of at least 32 UTF-8 bytes using User Secrets or environment variables.");
 }
 
+var jwtSettings = new JwtSigningSettings(jwtIssuer, jwtAudience, new SigningCredentials(
+    new SymmetricSecurityKey(Encoding.UTF8.GetBytes(jwtKey)), SecurityAlgorithms.HmacSha256));
+builder.Services.AddSingleton(jwtSettings);
+
 builder.Services.AddAuthentication(options =>
 {
     options.DefaultAuthenticateScheme = JwtBearerDefaults.AuthenticationScheme;
@@ -65,9 +69,9 @@ builder.Services.AddAuthentication(options =>
         ValidateAudience = true,
         ValidateLifetime = true,
         ValidateIssuerSigningKey = true,
-        ValidIssuer = jwtIssuer,
-        ValidAudience = jwtAudience,
-        IssuerSigningKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(jwtKey)),
+        ValidIssuer = jwtSettings.Issuer,
+        ValidAudience = jwtSettings.Audience,
+        IssuerSigningKey = jwtSettings.Credentials.Key,
         ValidAlgorithms = [SecurityAlgorithms.HmacSha256],
         NameClaimType = "email",
         RoleClaimType = "role",
@@ -124,15 +128,11 @@ builder.Services.AddOpenApi();
 builder.Services.AddProblemDetails();
 builder.Services.AddExceptionHandler<BusinessRuleExceptionHandler>();
 
-builder.Services.AddScoped<IBookingRepository, BookingRepository>();
 builder.Services.AddScoped<IInitialSetupRepository, InitialSetupRepository>();
 builder.Services.AddScoped<IInitialSetupService, InitialSetupService>();
 builder.Services.AddScoped<IAuthService, AuthService>();
 builder.Services.AddScoped<IStudentAccountService, StudentAccountService>();
 builder.Services.AddScoped<IRoomRepository, RoomRepository>();
-builder.Services.AddScoped<ISessionMessageRepository, SessionMessageRepository>();
-builder.Services.AddScoped<ISessionParticipantRepository, SessionParticipantRepository>();
-builder.Services.AddScoped<IStudySessionRepository, StudySessionRepository>();
 builder.Services.AddScoped<IBookingService, BookingService>();
 builder.Services.AddScoped<ISessionService, SessionService>();
 builder.Services.AddScoped<IRoomSearchService, RoomSearchService>();

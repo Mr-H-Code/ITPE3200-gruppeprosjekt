@@ -282,6 +282,7 @@ public sealed partial class BookingMvpTests
     [Theory]
     [InlineData("full", "This study session is full. Choose another group.")]
     [InlineData("private", "This study session is no longer open for participants. Choose another group.")]
+    [InlineData("disabled", "This study session is no longer open for participants. Choose another group.")]
     [InlineData("ended", "This study session is no longer open for participants. Choose another group.")]
     public async Task Join_from_a_stale_group_list_returns_to_groups_with_a_one_time_warning(
         string state, string warning)
@@ -300,6 +301,8 @@ public sealed partial class BookingMvpTests
             sessionId = session.StudySessionId;
             if (state == "full")
                 session.Room.Capacity = 1;
+            else if (state == "disabled")
+                session.Room.IsAvailable = false;
             else if (state == "private")
                 session.AllowParticipants = 0;
             else

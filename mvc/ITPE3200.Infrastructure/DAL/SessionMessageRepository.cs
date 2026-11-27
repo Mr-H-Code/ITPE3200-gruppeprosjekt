@@ -28,12 +28,14 @@ public class SessionMessageRepository : ISessionMessageRepository
         }
     }
 
-    public async Task<IEnumerable<SessionMessage>?> GetBySession(int sessionId)
+    public async Task<IEnumerable<SessionMessage>?> GetBySession(int sessionId, string userId)
     {
         try
         {
             return await _db.SessionMessages.AsNoTracking()
-                .Where(m => m.StudySessionId == sessionId)
+                .Where(m => m.StudySessionId == sessionId &&
+                    (m.StudySession.CreatedByUserId == userId ||
+                     m.StudySession.Participants.Any(p => p.UserId == userId)))
                 .OrderBy(m => m.CreatedAt)
                 .ToListAsync();
         }
@@ -73,18 +75,25 @@ public class SessionMessageRepository : ISessionMessageRepository
         }
     }
 
-    public async Task<bool> Create(SessionMessage message)
+    public async Task<SessionMessageMutationStatus> CreateForMember(SessionMessage message)
     {
         try
         {
+            await using var transaction = await _db.Database.BeginTransactionAsync();
+            var member = await _db.StudySessions.AnyAsync(s => s.StudySessionId == message.StudySessionId &&
+                (s.CreatedByUserId == message.UserId || s.Participants.Any(p => p.UserId == message.UserId)));
+            if (!member)
+                return SessionMessageMutationStatus.NotFound;
+
             _db.SessionMessages.Add(message);
             await _db.SaveChangesAsync();
-            return true;
+            await transaction.CommitAsync();
+            return SessionMessageMutationStatus.Changed;
         }
         catch (Exception e)
         {
-            _logger.LogError("[SessionMessageRepository] message creation failed for message {@message}, error message: {e}", message, e.Message);
-            return false;
+            _logger.LogError(e, "Could not save a message for session {SessionId}.", message.StudySessionId);
+            return SessionMessageMutationStatus.Failed;
         }
     }
 
@@ -130,14 +139,10 @@ public class SessionMessageRepository : ISessionMessageRepository
     {
         try
         {
-            var message = await OwnedMessages(userId)
-                .SingleOrDefaultAsync(item => item.SessionMessageId == id);
-            if (message is null)
-                return SessionMessageMutationStatus.NotFound;
-
-            message.Content = content;
-            await _db.SaveChangesAsync();
-            return SessionMessageMutationStatus.Changed;
+            var affected = await OwnedMessages(userId)
+                .Where(m => m.SessionMessageId == id)
+                .ExecuteUpdateAsync(update => update.SetProperty(m => m.Content, content));
+            return affected == 0 ? SessionMessageMutationStatus.NotFound : SessionMessageMutationStatus.Changed;
         }
         catch (Exception e)
         {
@@ -153,14 +158,10 @@ public class SessionMessageRepository : ISessionMessageRepository
     {
         try
         {
-            var message = await OwnedMessages(userId)
-                .SingleOrDefaultAsync(item => item.SessionMessageId == id);
-            if (message is null)
-                return SessionMessageMutationStatus.NotFound;
-
-            _db.SessionMessages.Remove(message);
-            await _db.SaveChangesAsync();
-            return SessionMessageMutationStatus.Changed;
+            var affected = await OwnedMessages(userId)
+                .Where(m => m.SessionMessageId == id)
+                .ExecuteDeleteAsync();
+            return affected == 0 ? SessionMessageMutationStatus.NotFound : SessionMessageMutationStatus.Changed;
         }
         catch (Exception e)
         {

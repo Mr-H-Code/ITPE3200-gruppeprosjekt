@@ -97,7 +97,10 @@ public sealed class StudyRoomsController(
         var userId = users.GetUserId(User);
         if (userId is null)
             return Challenge();
-        return View((await bookings.GetByUser(userId))?.ToList() ?? []);
+        var mine = await bookings.GetByUser(userId);
+        return mine is null
+            ? StatusCode(503, "Your bookings could not be loaded. Please try again shortly.")
+            : View(mine.ToList());
     }
 
     [HttpGet]
@@ -223,8 +226,7 @@ public sealed class StudyRoomsController(
         if (session is null)
             return NotFound();
 
-        var chatMessages = (await messages.GetBySession(id))?.ToList() ?? [];
-        return View(await ChatViewModelAsync(session, chatMessages, cancellationToken));
+        return await ChatViewAsync(session, userId, cancellationToken);
     }
 
     [HttpPost]
@@ -239,17 +241,18 @@ public sealed class StudyRoomsController(
             return NotFound();
         if (!ModelState.IsValid)
         {
-            var chatMessages = (await messages.GetBySession(id))?.ToList() ?? [];
-            return View(await ChatViewModelAsync(session, chatMessages, cancellationToken));
+            return await ChatViewAsync(session, userId, cancellationToken);
         }
 
-        var created = await messages.Create(new SessionMessage
+        var created = await messages.CreateForMember(new SessionMessage
         {
             StudySessionId = id,
             UserId = userId,
             Content = input.Content.Trim()
         });
-        if (!created)
+        if (created == SessionMessageMutationStatus.NotFound)
+            return NotFound();
+        if (created == SessionMessageMutationStatus.Failed)
             return StatusCode(StatusCodes.Status503ServiceUnavailable,
                 "The message could not be sent. Please try again shortly.");
         return RedirectToAction(nameof(Chat), new { id });
@@ -364,14 +367,21 @@ public sealed class StudyRoomsController(
 
     private async Task<IActionResult> BookingViewAsync(BookingInput input, CancellationToken cancellationToken)
     {
-        input.Rooms = (await rooms.GetAvailable())?.ToList() ?? [];
+        var available = await rooms.GetAvailable();
+        if (available is null)
+            return StatusCode(503, "Available rooms could not be loaded. Please try again shortly.");
+        input.Rooms = available.ToList();
         return View("Booking", input);
     }
 
-    private async Task<SessionChatViewModel> ChatViewModelAsync(
-        StudySession session, IReadOnlyList<SessionMessage> chatMessages,
+    private async Task<IActionResult> ChatViewAsync(
+        StudySession session, string userId,
         CancellationToken cancellationToken)
     {
+        var chatMessages = (await messages.GetBySession(session.StudySessionId, userId))?.ToList();
+        if (chatMessages is null)
+            return StatusCode(503, "Chat messages could not be loaded. Please try again shortly.");
+
         var userIds = chatMessages.Select(message => message.UserId).Distinct().ToList();
         var senderNames = await users.Users
             .Where(user => userIds.Contains(user.Id))
@@ -380,13 +390,13 @@ public sealed class StudyRoomsController(
                 user => user.Email ?? "Unknown user",
                 cancellationToken);
 
-        return new SessionChatViewModel
+        return View(new SessionChatViewModel
         {
             Session = session,
             UserId = users.GetUserId(User) ?? string.Empty,
             Messages = chatMessages,
             SenderNames = senderNames
-        };
+        });
     }
 
     private Task<IActionResult> BookingFailureAsync(BookingInput input, string message, CancellationToken cancellationToken)

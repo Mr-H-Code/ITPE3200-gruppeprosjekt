@@ -62,7 +62,8 @@ public sealed class ActivationController(UserManager<IdentityUser> users) : Cont
             return null;
 
         var user = await users.FindByIdAsync(userId);
-        if (user is null || AccountAccess.IsSuspended(user) || await users.HasPasswordAsync(user))
+        if (user is null || AccountAccess.IsSuspended(user) || await users.HasPasswordAsync(user) ||
+            await users.IsInRoleAsync(user, "Admin"))
             return null;
 
         return await users.VerifyUserTokenAsync(user,

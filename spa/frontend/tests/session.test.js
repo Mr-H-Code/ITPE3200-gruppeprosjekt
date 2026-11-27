@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { afterEach, beforeEach, test } from 'node:test';
-import { readSession, saveSession } from '../src/session.js';
+import { readSession, saveSession, readPage, savePage } from '../src/session.js';
 
 // Give each test isolated browser-like storage; no actual token is used.
 const original = Object.getOwnPropertyDescriptor(globalThis, 'sessionStorage');
@@ -54,5 +54,7 @@ test('blocked browser storage does not break in-memory login or logout', () => {
   });
   assert.doesNotThrow(() => saveSession({ token: 'test-token' }));
   assert.doesNotThrow(() => saveSession(null));
+  assert.equal(readPage(), 'Rooms');
+  assert.doesNotThrow(() => savePage('Groups'));
   assert.equal(readSession(), null);
 });

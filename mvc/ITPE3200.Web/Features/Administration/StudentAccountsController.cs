@@ -42,6 +42,11 @@ public sealed class StudentAccountsController(
         }
         else
         {
+            if (await users.IsInRoleAsync(user, "Admin"))
+            {
+                ModelState.AddModelError(string.Empty, "Choose a student account.");
+                return View(input);
+            }
             if (AccountAccess.IsSuspended(user))
             {
                 ModelState.AddModelError(string.Empty, "Reactivate the account before issuing a link.");

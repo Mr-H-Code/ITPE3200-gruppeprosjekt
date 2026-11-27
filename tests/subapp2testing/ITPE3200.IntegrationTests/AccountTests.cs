@@ -7,6 +7,8 @@ using System.Text;
 using System.Text.Json;
 using ITPE3200.Api.DTOs;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.IdentityModel.Tokens;
 using Subapp2.Testing;
 using static Subapp2.IntegrationTests.ApiChecks;
@@ -15,6 +17,17 @@ namespace Subapp2.IntegrationTests;
 
 public sealed class AccountTests
 {
+    [Fact]
+    public async Task Runtime_configuration_changes_keep_issued_tokens_usable_until_restart()
+    {
+        await using var app = await ApiApplication.StartAsync();
+        var configuration = app.Services.GetRequiredService<IConfiguration>();
+        configuration["Jwt:Issuer"] = "next-process-issuer";
+        using var student = await app.SignedInAsync(ApiApplication.Student);
+        using var me = await student.GetAsync("/api/auth/me");
+        Assert.Equal(HttpStatusCode.OK, me.StatusCode);
+    }
+
     [Fact]
     public async Task Setup_requires_the_operator_key_and_stays_closed_if_the_admin_is_deleted()
     {

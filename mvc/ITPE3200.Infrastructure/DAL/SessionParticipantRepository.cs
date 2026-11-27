@@ -105,7 +105,7 @@ public class SessionParticipantRepository : ISessionParticipantRepository
                 .SingleOrDefaultAsync(s => s.StudySessionId == sessionId);
             if (session == null)
                 return SessionJoinStatus.NotFound;
-            if (session.AllowParticipants <= 0 || session.EndTime <= DateTime.Now)
+            if (!session.Room.IsAvailable || session.AllowParticipants <= 0 || session.EndTime <= DateTime.Now)
                 return SessionJoinStatus.Closed;
             if (session.CreatedByUserId == userId || session.Participants.Any(p => p.UserId == userId))
                 return SessionJoinStatus.AlreadyMember;

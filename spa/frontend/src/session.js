@@ -19,3 +19,21 @@ export function saveSession(session) {
     // If storage is blocked, the in-memory session still works until refresh.
   }
 }
+
+const pageKey = 'study-room-page';
+
+export function readPage() {
+  try {
+    return sessionStorage.getItem(pageKey) || 'Rooms';
+  } catch {
+    return 'Rooms';
+  }
+}
+
+export function savePage(page) {
+  try {
+    sessionStorage.setItem(pageKey, page);
+  } catch {
+    // If storage is blocked, the in-memory page state still works until refresh.
+  }
+}

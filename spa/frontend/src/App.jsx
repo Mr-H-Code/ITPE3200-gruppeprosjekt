@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { request } from './api.js';
-import { readSession, saveSession } from './session.js';
+import { readSession, saveSession, readPage, savePage } from './session.js';
 import { Login, Activation } from './Auth.jsx';
 import { Rooms, Bookings } from './Bookings.jsx';
 import { Groups } from './Sessions.jsx';
@@ -11,17 +11,19 @@ export default function App() {
   const [session, setSession] = useState(readSession);
   const [checking, setChecking] = useState(Boolean(session));
   // Remember the open tab so a browser reload keeps the user on the same screen.
-  const [page, setPageState] = useState(() => sessionStorage.getItem('study-room-page') || 'Rooms');
+  const [page, setPageState] = useState(readPage);
   const setPage = useCallback(name => {
-    sessionStorage.setItem('study-room-page', name);
+    savePage(name);
     setPageState(name);
   }, []);
+  const [restoreError, setRestoreError] = useState('');
+  const [restoreAttempt, setRestoreAttempt] = useState(0);
   const [notice, setNotice] = useState('');
   // Activation and reset links use real URLs; other screens use simple tabs.
   const [activation, setActivation] = useState(() => {
     const path = window.location.pathname;
     if (path !== '/activate' && path !== '/reset-password') return null;
-    const params = new URLSearchParams(window.location.search);
+    const params = new URLSearchParams(window.location.hash.slice(1) || window.location.search);
     return { userId: params.get('userId') || '', token: params.get('token') || '', reset: path === '/reset-password' };
   });
 
@@ -29,6 +31,7 @@ export default function App() {
     saveSession(null);
     setSession(null);
     setChecking(false);
+    setRestoreError('');
     setPage('Rooms');
     setNotice(message);
   }, [setPage]);
@@ -40,15 +43,18 @@ export default function App() {
     if (!checking || !session) return;
     const controller = new AbortController();
     request('/api/auth/me', { token: session.token, signal: controller.signal })
-      .then(user => setSession(current => current ? { ...current, user } : null))
-      .catch(error => {
-        if (error.name !== 'AbortError') endSession('Could not restore your session. Please sign in again.');
+      .then(user => {
+        if (controller.signal.aborted) return;
+        setSession(current => current ? { ...current, user } : null);
+        setChecking(false);
       })
-      .finally(() => {
-        if (!controller.signal.aborted) setChecking(false);
+      .catch(error => {
+        if (controller.signal.aborted) return;
+        if (error.status === 401) endSession('Your session ended. Please sign in again.');
+        else setRestoreError('Could not check your session. Try again when the API is available.');
       });
     return () => controller.abort();
-  }, [checking, session?.token, endSession]);
+  }, [checking, session?.token, endSession, restoreAttempt]);
 
   // A stable function prevents child GET effects from running on every render.
   const api = useCallback(async (path, options = {}) => {
@@ -84,7 +90,11 @@ export default function App() {
       {session && !checking && <div className="account"><span>{session.user.email}</span><button onClick={() => endSession()}>Sign out</button></div>}
     </header>
     <main ref={contentRef}>
-      {checking ? <p role="status">Restoring your session…</p> : activation ? <Activation api={api} activation={activation} onDone={finishActivation} /> : !session ?
+      {checking ? (restoreError ? <section>
+        <p role="alert">{restoreError}</p>
+        <button onClick={() => { setRestoreError(''); setRestoreAttempt(value => value + 1); }}>Retry</button>
+        <button onClick={() => endSession()}>Sign out</button>
+      </section> : <p role="status">Restoring your session…</p>) : activation ? <Activation api={api} activation={activation} onDone={finishActivation} /> : !session ?
         <Login api={api} notice={notice} onLogin={value => { setNotice(''); setSession(value); }} /> : <>
           <nav aria-label="Main navigation">{pages.map(name =>
             <button key={name}             aria-current={current === name ? 'page' : undefined} onClick={() => setPage(name)}>{name}</button>)}
