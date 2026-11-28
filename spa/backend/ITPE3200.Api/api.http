@@ -1,6 +1,7 @@
 @baseUrl = http://localhost:5080
 @studentId = replace-with-userId-from-student-response
 @activationToken = replace-with-decoded-token-from-activation-url
+@resetToken = replace-with-decoded-token-from-reset-url
 @studentPassword = replace-locally-do-not-commit-real-password
 @roomId = replace-with-created-test-room-id
 @token = replace-with-a-valid-jwt
