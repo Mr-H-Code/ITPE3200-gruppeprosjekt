@@ -47,7 +47,6 @@ public sealed class ApplicationDbContext : IdentityDbContext<IdentityUser>
         {
             entity.HasKey(booking => booking.BookingId);
 
-            // En Booking har en Room og at en Room kan ha mange Bookings
             entity.HasOne(booking => booking.Room)
                 .WithMany(room => room.Bookings)
                 .HasForeignKey(booking => booking.RoomId)

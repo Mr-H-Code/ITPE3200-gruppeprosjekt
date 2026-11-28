@@ -2,8 +2,17 @@ import { useRef, useState } from 'react';
 import { query } from './api.js';
 import { ActionForm, LoadState, Pager, SessionTime, Slots, useData, useReveal } from './ui.jsx';
 
+function todayLocal() {
+  const date = new Date();
+  const month = String(date.getMonth() + 1).padStart(2, '0');
+  const day = String(date.getDate()).padStart(2, '0');
+  return `${date.getFullYear()}-${month}-${day}`;
+}
+
 // The same fields serve creation and editing; the server owns IDs and dates.
 function BookingForm({ api, rooms, booking, roomId, date, timeSlot, onSaved }) {
+  const minDate = todayLocal();
+  const bookingHasStarted = booking?.hasStarted;
   async function save(values) {
     const body = {
       ...values,
@@ -17,12 +26,15 @@ function BookingForm({ api, rooms, booking, roomId, date, timeSlot, onSaved }) {
     onSaved();
   }
   return <ActionForm onSubmit={save}>
+    {bookingHasStarted && <p className="muted" role="note">
+      This booking has already started. To save your changes, choose a future date and time.
+    </p>}
     <label>Room<select name="roomId" defaultValue={booking?.room.id || roomId} required>
       {rooms.filter(room => room.isAvailable || room.roomId === booking?.room.id).map(room =>
         <option key={room.roomId} value={room.roomId}>{room.name} · {room.capacity} seats{!room.isAvailable ? ' (disabled)' : ''}</option>)}
     </select></label>
     <div className="form-grid">
-      <label>Date<input name="date" type="date" defaultValue={booking?.date || date || ''} required /></label>
+      <label>Date<input name="date" type="date" min={minDate} defaultValue={booking?.date || date || ''} required /></label>
       <label>Time slot<Slots value={booking?.timeSlot || timeSlot || 1} /></label>
       <label>Subject<input name="subject" defaultValue={booking?.subject || ''} required maxLength={100} /></label>
       <label>Topic<input name="topic" defaultValue={booking?.topic || ''} required maxLength={100} /></label>
@@ -34,6 +46,7 @@ function BookingForm({ api, rooms, booking, roomId, date, timeSlot, onSaved }) {
 }
 
 export function Rooms({ api, onBooked }) {
+  const minDate = todayLocal();
   const [path, setPath] = useState('/api/rooms/search?pageSize=100');
   const [selected, setSelected] = useState(null);
   const [slot, setSlot] = useState({});
@@ -54,7 +67,7 @@ export function Rooms({ api, onBooked }) {
         <label>Room name<input name="name" placeholder="e.g. A101" maxLength={100} /></label>
         <label>Floor<input name="floor" type="number" min="0" max="100" /></label>
         <label>Minimum seats<input name="minCapacity" type="number" min="1" max="1000" /></label>
-        <label>Date<input name="date" type="date" /></label>
+        <label>Date<input name="date" type="date" min={minDate} /></label>
         <label>Time slot<Slots optional /></label>
       </div>
       <button type="submit">Search rooms</button>

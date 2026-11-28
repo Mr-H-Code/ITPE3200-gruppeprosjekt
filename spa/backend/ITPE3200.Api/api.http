@@ -1,6 +1,7 @@
 @baseUrl = http://localhost:5080
 @studentId = replace-with-userId-from-student-response
 @activationToken = replace-with-decoded-token-from-activation-url
+@resetToken = replace-with-decoded-token-from-reset-url
 @studentPassword = replace-locally-do-not-commit-real-password
 @roomId = replace-with-created-test-room-id
 @token = replace-with-a-valid-jwt
@@ -66,6 +67,11 @@ Accept: application/json
 
 ### Available rooms for a two-hour slot (1 = 08:00, 2 = 10:00, up to 5 = 16:00)
 GET {{baseUrl}}/api/rooms/search?date=2026-12-01&timeSlot=1&minCapacity=4
+Authorization: Bearer {{token}}
+Accept: application/json
+
+### A slot in the past is rejected (400 with code booking_in_past)
+GET {{baseUrl}}/api/rooms/search?date=2000-01-01&timeSlot=1
 Authorization: Bearer {{token}}
 Accept: application/json
 

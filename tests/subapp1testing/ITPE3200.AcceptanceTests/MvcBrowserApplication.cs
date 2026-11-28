@@ -111,12 +111,12 @@ internal sealed class MvcBrowserApplication : WebApplicationFactory<Program>
         RoomId = room.RoomId;
     }
 
-    public async Task SeedBookingAsync(string owner = StudentEmail)
+    public async Task SeedBookingAsync(string owner = StudentEmail, DateOnly? date = null)
     {
         using var scope = Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
         var user = await db.Users.SingleAsync(user => user.Email == owner);
-        var (start, end) = BookingRules.GetSlot(BookingDate, 1);
+        var (start, end) = BookingRules.GetSlot(date ?? BookingDate, 1);
         db.Bookings.Add(new Booking
         {
             UserId = user.Id, RoomId = RoomId, StartTime = start, EndTime = end,

@@ -14,7 +14,7 @@ public sealed record BookingCommand(int RoomId, DateOnly Date, int TimeSlot,
 public sealed record RoomSearch(DateOnly? Date, int? TimeSlot, int? MinCapacity, int? Floor, string? Name);
 public sealed record RoomSummary(int Id, string Name, int Floor, int Capacity);
 public sealed record BookingSummary(int Id, int SessionId, RoomSummary Room, DateOnly Date,
-    int TimeSlot, string TimeZone, string Subject, string Topic, bool AllowParticipants);
+    int TimeSlot, string TimeZone, string Subject, string Topic, bool AllowParticipants, bool HasStarted);
 public sealed record SessionSummary(int Id, string Title, string Subject, RoomSummary Room,
     DateOnly Date, int TimeSlot, string TimeZone, int MemberCount, bool IsOwner,
     bool IsMember, bool IsFull, bool AllowParticipants);

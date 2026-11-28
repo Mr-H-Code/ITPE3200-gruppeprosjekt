@@ -131,6 +131,21 @@ public sealed class MvcBrowserTests(BrowserFixture browser, ITestOutputHelper ou
     });
 
     [Fact]
+    public Task An_old_booking_explains_that_it_must_be_moved_to_the_future_before_saving() => RunAsync(async (app, page, _) =>
+    {
+        await app.SeedBookingAsync(date: DateOnly.FromDateTime(DateTime.Today.AddDays(-1)));
+        await SignInAsync(page);
+        await OpenMyBookingsAsync(page);
+        await page.GetByRole(AriaRole.Link, new() { Name = "Edit", Exact = true }).ClickAsync();
+
+        await Expect(page.GetByText("This booking has already started. To save your changes, choose a future date and time.",
+            new() { Exact = true })).ToBeVisibleAsync();
+        await page.GetByLabel("Date", new() { Exact = true }).FillAsync(DateText(app.BookingDate));
+        await page.GetByRole(AriaRole.Button, new() { Name = "Save changes", Exact = true }).ClickAsync();
+        await Expect(page.GetByRole(AriaRole.Heading, new() { Name = "Original topic", Exact = true })).ToBeVisibleAsync();
+    });
+
+    [Fact]
     public Task A_conflict_keeps_the_form_values_and_another_slot_can_be_booked() => RunAsync(async (app, page, _) =>
     {
         await app.SeedBookingAsync(AdminEmail);

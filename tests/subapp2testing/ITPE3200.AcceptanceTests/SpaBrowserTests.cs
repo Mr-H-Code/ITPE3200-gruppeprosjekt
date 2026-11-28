@@ -2,6 +2,9 @@ using System.Globalization;
 using System.Net.Http.Json;
 using System.Runtime.CompilerServices;
 using ITPE3200.Api.DTOs;
+using ITPE3200.Core.Bookings;
+using ITPE3200.Core.Sessions;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Playwright;
@@ -99,6 +102,47 @@ public sealed class SpaBrowserTests(BrowserFixture browser, ITestOutputHelper ou
         await Expect(page.GetByText("No results found.", new() { Exact = true })).ToBeVisibleAsync();
         await page.ReloadAsync();
         await Expect(page.GetByText("No results found.", new() { Exact = true })).ToBeVisibleAsync();
+    });
+
+    [Fact]
+    public Task An_old_booking_explains_that_it_must_be_moved_to_the_future_before_saving() => RunAsync(async (app, page, _) =>
+    {
+        var pastDate = ApiApplication.BookingDate.AddDays(-2);
+        var (start, end) = BookingRules.GetSlot(pastDate, 1);
+        await app.WithDatabaseAsync(async db =>
+        {
+            var userId = await db.Users.Where(user => user.Email == ApiApplication.Student)
+                .Select(user => user.Id).SingleAsync();
+            db.Bookings.Add(new Booking
+            {
+                UserId = userId,
+                RoomId = app.RoomId,
+                StartTime = start,
+                EndTime = end,
+                StudySession = new StudySession
+                {
+                    CreatedByUserId = userId,
+                    RoomId = app.RoomId,
+                    StartTime = start,
+                    EndTime = end,
+                    Subject = "Browser subject",
+                    Title = "Old booking",
+                    AllowParticipants = 1
+                }
+            });
+            await db.SaveChangesAsync();
+        });
+
+        await SignInAsync(page, ApiApplication.Student);
+        await NavigateAsync(page, "My bookings");
+        await ClickAsync(Card(page, "Old booking"), "Edit booking");
+        var form = BookingForm(page, "Save booking");
+        await Expect(form.GetByText("This booking has already started. To save your changes, choose a future date and time.",
+            new() { Exact = true })).ToBeVisibleAsync();
+        await form.GetByLabel("Date", new() { Exact = true })
+            .FillAsync(ApiApplication.BookingDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture));
+        await ClickAsync(form, "Save booking");
+        await Expect(Card(page, "Old booking")).ToContainTextAsync(ApiApplication.RoomName);
     });
 
     [Fact]
