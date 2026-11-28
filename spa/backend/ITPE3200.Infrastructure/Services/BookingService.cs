@@ -74,5 +74,6 @@ public sealed class BookingService(ApplicationDbContext db, BookingClock clock) 
     private BookingSummary Summary(Booking booking) => new(booking.BookingId, booking.StudySessionId,
         new RoomSummary(booking.RoomId, booking.Room.Name, booking.Room.Floor, booking.Room.Capacity),
         DateOnly.FromDateTime(booking.StartTime), (booking.StartTime.Hour - 6) / 2, clock.TimeZoneId,
-        booking.StudySession.Subject, booking.StudySession.Title, booking.StudySession.AllowParticipants > 0);
+        booking.StudySession.Subject, booking.StudySession.Title, booking.StudySession.AllowParticipants > 0,
+        booking.StartTime <= clock.Now);
 }

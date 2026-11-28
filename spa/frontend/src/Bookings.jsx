@@ -12,6 +12,7 @@ function todayLocal() {
 // The same fields serve creation and editing; the server owns IDs and dates.
 function BookingForm({ api, rooms, booking, roomId, date, timeSlot, onSaved }) {
   const minDate = todayLocal();
+  const bookingHasStarted = booking?.hasStarted;
   async function save(values) {
     const body = {
       ...values,
@@ -25,6 +26,9 @@ function BookingForm({ api, rooms, booking, roomId, date, timeSlot, onSaved }) {
     onSaved();
   }
   return <ActionForm onSubmit={save}>
+    {bookingHasStarted && <p className="muted" role="note">
+      This booking has already started. To save your changes, choose a future date and time.
+    </p>}
     <label>Room<select name="roomId" defaultValue={booking?.room.id || roomId} required>
       {rooms.filter(room => room.isAvailable || room.roomId === booking?.room.id).map(room =>
         <option key={room.roomId} value={room.roomId}>{room.name} · {room.capacity} seats{!room.isAvailable ? ' (disabled)' : ''}</option>)}

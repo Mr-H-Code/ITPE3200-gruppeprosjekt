@@ -3,6 +3,10 @@
 @using Microsoft.AspNetCore.Mvc.Rendering
 @{
     var editing = Model.BookingId.HasValue;
+    var bookingSlotHasStarted = editing &&
+        Model.Date is { } bookingDate &&
+        Model.TimeSlot is >= 1 and <= 5 &&
+        ITPE3200.Core.Bookings.BookingRules.GetSlot(bookingDate, Model.TimeSlot).Start <= DateTime.Now;
     ViewData["Title"] = editing ? "Edit booking" : "Book a room";
 }
 
@@ -13,6 +17,12 @@
     <form asp-controller="StudyRooms" asp-action="@(editing ? "Edit" : "Booking")" asp-route-id="@Model.BookingId" method="post">
 
         <div asp-validation-summary="ModelOnly" class="validation-summary-errors" role="alert"></div>
+        @if (bookingSlotHasStarted)
+        {
+            <div class="note" role="note">
+                This booking has already started. To save your changes, choose a future date and time.
+            </div>
+        }
 
         <label asp-for="RoomId"></label>
         <select asp-for="RoomId" asp-items="@(new SelectList(Model.Rooms, "RoomId", "Name"))">
