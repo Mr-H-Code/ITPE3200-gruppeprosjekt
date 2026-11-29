@@ -37,7 +37,7 @@ function OpenGroups({ api }) {
     <div className="cards">{sessions.data?.map(session => <article className="panel" key={session.id}>
       <h3>{session.title}</h3><p>{session.subject} · {session.room.name}</p>
       <p><SessionTime item={session} /></p>
-      <p>{session.memberCount}/{session.room.capacity} seats occupied · {session.isOwner ? 'Your session' : session.isMember ? 'Joined' : session.isFull ? 'Full' : 'Open'}</p>
+      <p>{session.memberCount}/{session.room.capacity} seats occupied · <span className={session.isFull && !session.isMember ? 'tag full' : 'tag open'}>{session.isOwner ? 'Your session' : session.isMember ? 'Joined' : session.isFull ? 'Full' : 'Open'}</span></p>
       {session.isMember ? <button onClick={() => setSelected(session.id)}>Open chat</button> : session.isFull ?
         <button disabled>Full</button> :
         <ActionForm onSubmit={async () => {
@@ -124,7 +124,7 @@ function Chat({ api, id }) {
     <div className="toolbar"><h4>Session chat</h4><button className="secondary" onClick={messages.reload}>Refresh messages</button></div>
     <p className="muted">Messages refresh when you press Refresh messages.</p>
     <LoadState resource={messages} />
-    <ol className="messages">{messages.data?.map(message => <li key={message.id}>
+    <ol className="messages">{messages.data?.map(message => <li key={message.id} className={message.isMine ? 'mine' : undefined}>
       <strong>{message.senderName}{message.isMine ? ' (you)' : ''}</strong>
       <time dateTime={message.createdAtUtc}>{new Date(message.createdAtUtc).toLocaleString()}</time>
       <p className="message-content">{message.content}</p>

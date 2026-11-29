@@ -86,7 +86,7 @@ export default function App() {
   useReveal(contentRef, current);
   return <>
     <header className="site-header">
-      <div><span className="eyebrow">ITPE3200 · SUBAPP 2</span><h1>Study rooms</h1></div>
+      <div><span className="eyebrow">ITPE3200 · SUBAPP 2</span><h1>StudyRoom</h1></div>
       {session && !checking && <div className="account"><span>{session.user.email}</span><button onClick={() => endSession()}>Sign out</button></div>}
     </header>
     <main ref={contentRef}>
@@ -105,6 +105,6 @@ export default function App() {
                       {current === 'Admin' && <Admin api={api} />}
         </>}
     </main>
-    <footer>Study room booking · React test frontend</footer>
+    <footer>StudyRoom</footer>
   </>;
 }
