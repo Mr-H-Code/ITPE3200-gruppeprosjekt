@@ -30,17 +30,7 @@ blocked. No running development app, User Secrets, or local database is needed.
 
 ## Install and run
 
-From the repository root, using the .NET 10 SDK, Node.js, and GNU Make:
-
-```sh
-make setup-mvc-browser
-make test-mvc-browser
-```
-
-`make test-mvc` also runs MVC unit/integration tests. `make test` additionally runs
-the SPA checks (install their frontend dependencies with `make setup-frontend`
-first). Setup installs the matching Chromium version; repeat after upgrading
-Playwright. Missing browser installations cause failures, rather than skips.
+From the repository root, run `npm test` (or `make test`) for both applications’ full suites, including Chromium installation.
 
 The direct commands, using PowerShell (`pwsh`) to run Playwright's installer, are:
 
@@ -56,8 +46,7 @@ Without PowerShell, the installer can also be invoked with Node.js:
 node tests/subapp1testing/ITPE3200.AcceptanceTests/bin/Debug/net10.0/.playwright/package/cli.js install chromium
 ```
 
-On a supported Linux distribution, use
-`make setup-mvc-browser PLAYWRIGHT_INSTALL_ARGS="--with-deps chromium"` if browser
+On a supported Linux distribution, add `--with-deps` to the installer command if browser
 system libraries are missing; this may require administrator access. See the
 [Playwright installation guide](https://playwright.dev/dotnet/docs/intro).
 

@@ -18,19 +18,6 @@ cancellation, recovery from stale room availability, and joining a group,
 sharing a message, and leaving via My Groups. Browser failures save a
 screenshot and trace under the acceptance project's ignored `test-results/`.
 
-From the repo root, install frontend dependencies and Chromium if needed:
+From the repository root, run `npm test` (or `make test`). This installs frontend dependencies and Chromium and runs both applications’ full suites.
 
-```bash
-make setup-frontend
-make setup-spa-browser
-```
-
-```bash
-make test-spa-integration
-make test-spa-browser
-make test-spa
-```
-
-`make test` also includes MVC and prints nine group results. The browser suite
-uses Node on PATH by default. Set `SPA_TEST_NODE` to select a Node executable
-or `SPA_PLAYWRIGHT_HEADED=1` to see the browser.
+For the SPA integration tests alone, run `dotnet test tests/subapp2testing/ITPE3200.IntegrationTests`. For browser tests alone after setup, run `dotnet test tests/subapp2testing/ITPE3200.AcceptanceTests`. Set `SPA_TEST_NODE` to select a Node executable or `SPA_PLAYWRIGHT_HEADED=1` to see the browser.
