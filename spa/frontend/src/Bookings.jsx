@@ -64,8 +64,8 @@ export function Rooms({ api, onBooked }) {
       <BookingForm api={api} rooms={[selected]} roomId={selected.roomId} date={slot.date} timeSlot={slot.timeSlot} onSaved={onBooked} />
     </div>}
     <LoadState resource={rooms} />
-    <div className="cards">{rooms.data?.map(room => <article className="panel" key={room.roomId}>
-      <h3>{room.name}</h3><p>Floor {room.floor} · {room.capacity} seats</p>
+    <div className="cards">{rooms.data?.map(room => <article className={room.isAvailable ? 'panel room' : 'panel room off'} key={room.roomId}>
+      <h3>{room.name}</h3><p>Floor {room.floor} · {room.capacity} seats · <span className={room.isAvailable ? 'tag open' : 'tag off'}>{room.isAvailable ? 'Free' : 'Not available'}</span></p>
       <button onClick={() => setSelected(room)}>Book {room.name}</button>
     </article>)}</div>
     {rooms.data?.length === 100 && <p>Showing up to 100 rooms. Narrow your search to find a specific room.</p>}
@@ -90,7 +90,7 @@ export function Bookings({ api }) {
     {bookings.data?.map(booking => <article className="panel" key={booking.id}>
       <h3>{booking.topic}</h3><p>{booking.subject} · {booking.room.name}</p>
       <p><SessionTime item={booking} /></p>
-      <p>{booking.allowParticipants ? 'Open to other students' : 'Private session'}</p>
+      <p><span className={booking.allowParticipants ? 'tag open' : 'tag'}>{booking.allowParticipants ? 'Open to other students' : 'Private session'}</span></p>
       <div className="toolbar">
         <button className="secondary" onClick={() => setEditing(booking)}>Edit booking</button>
         <ActionForm onSubmit={async () => {
