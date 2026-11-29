@@ -11,35 +11,28 @@ namespace ITPE3200.Api.Controllers;
 [Authorize]
 [Route("api/bookings")]
 [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
-public class BookingsController : ControllerBase
+public class BookingsController(
+    BookingService bookings,
+    ILogger<BookingsController> logger) : ControllerBase
 {
-    private readonly IBookingService _bookings;
-    private readonly ILogger<BookingsController> _logger;
-
-    public BookingsController(IBookingService bookings, ILogger<BookingsController> logger)
-    {
-        _bookings = bookings;
-        _logger = logger;
-    }
-
     [HttpGet]
     [EndpointSummary("Lists the current user's bookings")]
     public async Task<ActionResult<IReadOnlyList<BookingSummary>>> Mine(
         int page = 1, int pageSize = 50, CancellationToken cancellationToken = default) =>
-        Ok(await _bookings.Mine(User.FindFirstValue("sub")!, page, pageSize, cancellationToken));
+        Ok(await bookings.Mine(User.FindFirstValue("sub")!, page, pageSize, cancellationToken));
 
     [HttpGet("{id:int}")]
     [EndpointSummary("Gets an owned booking")]
     public async Task<ActionResult<BookingSummary>> Get(int id, CancellationToken cancellationToken) =>
-        Ok(await _bookings.Get(User.FindFirstValue("sub")!, id, cancellationToken));
+        Ok(await bookings.Get(User.FindFirstValue("sub")!, id, cancellationToken));
 
     [HttpPost]
     [EndpointSummary("Books an available room and creates its study session")]
     [ProducesResponseType<BookingSummary>(StatusCodes.Status201Created)]
     public async Task<ActionResult<BookingSummary>> Create(BookingInputDto input, CancellationToken cancellationToken)
     {
-        var booking = await _bookings.Save(User.FindFirstValue("sub")!, null, Command(input), cancellationToken);
-        _logger.LogInformation("Booking {BookingId} created.", booking.Id);
+        var booking = await bookings.Save(User.FindFirstValue("sub")!, null, Command(input), cancellationToken);
+        logger.LogInformation("Booking {BookingId} created.", booking.Id);
         return CreatedAtAction(nameof(Get), new { id = booking.Id }, booking);
     }
 
@@ -48,8 +41,8 @@ public class BookingsController : ControllerBase
     public async Task<ActionResult<BookingSummary>> Update(
         int id, BookingInputDto input, CancellationToken cancellationToken)
     {
-        var booking = await _bookings.Save(User.FindFirstValue("sub")!, id, Command(input), cancellationToken);
-        _logger.LogInformation("Booking {BookingId} updated.", id);
+        var booking = await bookings.Save(User.FindFirstValue("sub")!, id, Command(input), cancellationToken);
+        logger.LogInformation("Booking {BookingId} updated.", id);
         return Ok(booking);
     }
 
@@ -58,8 +51,8 @@ public class BookingsController : ControllerBase
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     public async Task<IActionResult> Delete(int id, CancellationToken cancellationToken)
     {
-        await _bookings.Delete(User.FindFirstValue("sub")!, id, cancellationToken);
-        _logger.LogInformation("Booking {BookingId} deleted.", id);
+        await bookings.Delete(User.FindFirstValue("sub")!, id, cancellationToken);
+        logger.LogInformation("Booking {BookingId} deleted.", id);
         return NoContent();
     }
 

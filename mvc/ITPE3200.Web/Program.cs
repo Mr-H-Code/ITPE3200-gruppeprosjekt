@@ -148,12 +148,12 @@ builder.Services.AddAntiforgery(options =>
     options.Cookie.SecurePolicy = CookieSecurePolicy.Always);
 
 builder.Services.AddScoped<InitialSetupAccess>();
-builder.Services.AddScoped<IRoomRepository, RoomRepository>();
-builder.Services.AddScoped<IBookingRepository, BookingRepository>();
-builder.Services.AddScoped<IStudySessionRepository, StudySessionRepository>();
-builder.Services.AddScoped<ISessionParticipantRepository, SessionParticipantRepository>();
-builder.Services.AddScoped<ISessionMessageRepository, SessionMessageRepository>();
-builder.Services.AddScoped<IInitialSetupRepository, InitialSetupRepository>();
+builder.Services.AddScoped<RoomRepository>();
+builder.Services.AddScoped<BookingRepository>();
+builder.Services.AddScoped<StudySessionRepository>();
+builder.Services.AddScoped<SessionParticipantRepository>();
+builder.Services.AddScoped<SessionMessageRepository>();
+builder.Services.AddScoped<InitialSetupRepository>();
 
 // Warnings and errors (including repository errors) are written to a log file.
 var loggerConfiguration = new LoggerConfiguration()
@@ -188,7 +188,10 @@ if (args.Contains("--issue-admin-reset", StringComparer.Ordinal))
 
 if (app.Environment.IsDevelopment())
 {
-    DBInit.Seed(app);
+    await using var scope = app.Services.CreateAsyncScope();
+    var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+    await db.Database.MigrateAsync();
+    await RoomSeeder.SeedAsync(db);
 }
 
 if (!app.Environment.IsDevelopment())

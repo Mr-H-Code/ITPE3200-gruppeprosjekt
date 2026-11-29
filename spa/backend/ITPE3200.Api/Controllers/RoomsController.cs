@@ -11,34 +11,22 @@ namespace ITPE3200.Api.Controllers;
 [ApiController]
 [Route("api/rooms")]
 [Authorize]
-public class RoomsController : ControllerBase
+public class RoomsController(
+    RoomRepository roomRepository,
+    ILogger<RoomsController> logger,
+    RoomSearchService roomSearchService,
+    BookingClock clock) : ControllerBase
 {
-    private readonly IRoomRepository _roomRepository;
-    private readonly ILogger<RoomsController> _logger;
-    private readonly IRoomSearchService _roomSearchService;
-    private readonly BookingClock _clock;
-
-    public RoomsController(
-        IRoomRepository roomRepository,
-        ILogger<RoomsController> logger,
-        IRoomSearchService roomSearchService, BookingClock clock)
-    {
-        _roomRepository = roomRepository;
-        _logger = logger;
-        _roomSearchService = roomSearchService;
-        _clock = clock;
-    }
-
     [HttpGet]
     [EndpointSummary("Lists study rooms")]
     [ProducesResponseType<IEnumerable<RoomDto>>(StatusCodes.Status200OK)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status500InternalServerError)]
     public async Task<ActionResult<IEnumerable<RoomDto>>> GetAll(CancellationToken cancellationToken)
     {
-        var rooms = await _roomRepository.GetAll(cancellationToken);
+        var rooms = await roomRepository.GetAll(cancellationToken);
         if (rooms == null)
         {
-            _logger.LogError("[RoomsController] Could not load rooms.");
+            logger.LogError("[RoomsController] Could not load rooms.");
             return Problem(
                 statusCode: StatusCodes.Status500InternalServerError,
                 title: "Could not load rooms.");
@@ -59,7 +47,7 @@ public class RoomsController : ControllerBase
     {
         var search = new RoomSearch(
             filters.Date, filters.TimeSlot, filters.MinCapacity, filters.Floor, filters.Name);
-        var rooms = await _roomSearchService.Search(
+        var rooms = await roomSearchService.Search(
             search, filters.Page, filters.PageSize, cancellationToken);
 
         return Ok(rooms.Select(room => new RoomDto
@@ -79,10 +67,10 @@ public class RoomsController : ControllerBase
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status500InternalServerError)]
     public async Task<ActionResult<RoomDto>> GetRoom(int id, CancellationToken cancellationToken)
     {
-        var room = await _roomRepository.GetRoomById(id, cancellationToken);
+        var room = await roomRepository.GetRoomById(id, cancellationToken);
         if (room == null)
         {
-            _logger.LogInformation("[RoomsController] Room {RoomId} was not found.", id);
+            logger.LogInformation("[RoomsController] Room {RoomId} was not found.", id);
             return Problem(
                 statusCode: StatusCodes.Status404NotFound,
                 title: "Room not found.");
@@ -98,8 +86,8 @@ public class RoomsController : ControllerBase
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict)]
     public async Task<ActionResult<RoomDto>> Create(RoomInputDto input, CancellationToken cancellationToken)
     {
-        var room = await _roomRepository.SaveManaged(ToRoom(input), null, _clock.Now, cancellationToken);
-        _logger.LogInformation("Room {RoomId} created.", room.RoomId);
+        var room = await roomRepository.SaveManaged(ToRoom(input), null, clock.Now, cancellationToken);
+        logger.LogInformation("Room {RoomId} created.", room.RoomId);
         return CreatedAtAction(nameof(GetRoom), new { id = room.RoomId }, ToDto(room));
     }
 
@@ -109,8 +97,8 @@ public class RoomsController : ControllerBase
     public async Task<ActionResult<RoomDto>> Update(
         int id, RoomInputDto input, CancellationToken cancellationToken)
     {
-        var room = await _roomRepository.SaveManaged(ToRoom(input), id, _clock.Now, cancellationToken);
-        _logger.LogInformation("Room {RoomId} updated.", id);
+        var room = await roomRepository.SaveManaged(ToRoom(input), id, clock.Now, cancellationToken);
+        logger.LogInformation("Room {RoomId} updated.", id);
         return Ok(ToDto(room));
     }
 
@@ -120,8 +108,8 @@ public class RoomsController : ControllerBase
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     public async Task<IActionResult> Delete(int id, CancellationToken cancellationToken)
     {
-        await _roomRepository.DeleteManaged(id, cancellationToken);
-        _logger.LogInformation("Room {RoomId} deleted.", id);
+        await roomRepository.DeleteManaged(id, cancellationToken);
+        logger.LogInformation("Room {RoomId} deleted.", id);
         return NoContent();
     }
 

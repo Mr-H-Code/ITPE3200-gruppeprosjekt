@@ -5,7 +5,7 @@ using ITPE3200.Infrastructure.Data;
 namespace ITPE3200.Web.Features.Authentication.Setup;
 
 public sealed class InitialSetupAccess(
-    IInitialSetupRepository setupRepository,
+    InitialSetupRepository setupRepository,
     IWebHostEnvironment environment,
     IConfiguration configuration)
 {

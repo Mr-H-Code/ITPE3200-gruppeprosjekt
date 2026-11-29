@@ -10,26 +10,19 @@ namespace ITPE3200.Api.Controllers;
 [Authorize(Roles = "Admin")]
 [Route("api/admin/students")]
 [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
-public class StudentAccountsController : ControllerBase
+public class StudentAccountsController(StudentAccountService accounts) : ControllerBase
 {
-    private readonly IStudentAccountService _accounts;
-
-    public StudentAccountsController(IStudentAccountService accounts)
-    {
-        _accounts = accounts;
-    }
-
     [HttpGet]
     [EndpointSummary("Lists student accounts")]
     public async Task<ActionResult<IReadOnlyList<StudentAccountDto>>> GetAll(CancellationToken cancellationToken) =>
-        Ok(await _accounts.GetAll(cancellationToken));
+        Ok(await accounts.GetAll(cancellationToken));
 
     [HttpPost]
     [EnableRateLimiting("authentication")]
     [EndpointSummary("Creates a pending student or replaces their private activation link")]
     public async Task<ActionResult<StudentActivationDto>> Create(
         CreateStudentDto input, CancellationToken cancellationToken) =>
-        Ok(await _accounts.Create(input, cancellationToken));
+        Ok(await accounts.Create(input, cancellationToken));
 
     [HttpPost("{userId}/reset-link")]
     [EnableRateLimiting("authentication")]
@@ -39,7 +32,7 @@ public class StudentAccountsController : ControllerBase
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict)]
     public async Task<ActionResult<StudentActivationDto>> IssueReset(
         string userId, CancellationToken cancellationToken) =>
-        Ok(await _accounts.IssueReset(userId, cancellationToken));
+        Ok(await accounts.IssueReset(userId, cancellationToken));
 
     [HttpPost("{userId}/suspend")]
     [EndpointSummary("Suspends a student and ends their active sessions")]
@@ -47,7 +40,7 @@ public class StudentAccountsController : ControllerBase
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
     public async Task<IActionResult> Suspend(string userId, CancellationToken cancellationToken)
     {
-        await _accounts.SetSuspended(userId, suspended: true, cancellationToken);
+        await accounts.SetSuspended(userId, suspended: true, cancellationToken);
         return NoContent();
     }
 
@@ -57,7 +50,7 @@ public class StudentAccountsController : ControllerBase
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
     public async Task<IActionResult> Reactivate(string userId, CancellationToken cancellationToken)
     {
-        await _accounts.SetSuspended(userId, suspended: false, cancellationToken);
+        await accounts.SetSuspended(userId, suspended: false, cancellationToken);
         return NoContent();
     }
 }

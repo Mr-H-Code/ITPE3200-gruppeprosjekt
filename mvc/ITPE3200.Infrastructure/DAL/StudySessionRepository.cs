@@ -4,19 +4,12 @@ using Microsoft.Extensions.Logging;
 
 namespace ITPE3200.Infrastructure.Data;
 
-public class StudySessionRepository : IStudySessionRepository
+public class StudySessionRepository(
+    ApplicationDbContext db,
+    ILogger<StudySessionRepository> logger)
 {
-    private readonly ApplicationDbContext _db;
-    private readonly ILogger<StudySessionRepository> _logger;
-
-    public StudySessionRepository(ApplicationDbContext db, ILogger<StudySessionRepository> logger)
-    {
-        _db = db;
-        _logger = logger;
-    }
-
     private IQueryable<StudySession> WithRelations() =>
-        _db.StudySessions.Include(s => s.Room).Include(s => s.Participants);
+        db.StudySessions.Include(s => s.Room).Include(s => s.Participants);
 
     public async Task<IEnumerable<StudySession>?> GetOpenUpcoming()
     {
@@ -29,7 +22,7 @@ public class StudySessionRepository : IStudySessionRepository
         }
         catch (Exception e)
         {
-            _logger.LogError("[StudySessionRepository] sessions ToListAsync() failed when GetOpenUpcoming(), error message: {e}", e.Message);
+            logger.LogError("[StudySessionRepository] sessions ToListAsync() failed when GetOpenUpcoming(), error message: {e}", e.Message);
             return null;
         }
     }
@@ -45,7 +38,7 @@ public class StudySessionRepository : IStudySessionRepository
         }
         catch (Exception e)
         {
-            _logger.LogError(e, "[StudySessionRepository] GetByUser failed.");
+            logger.LogError(e, "[StudySessionRepository] GetByUser failed.");
             return null;
         }
     }
@@ -60,7 +53,7 @@ public class StudySessionRepository : IStudySessionRepository
         }
         catch (Exception e)
         {
-            _logger.LogError("[StudySessionRepository] session lookup failed when GetForChat for StudySessionId {StudySessionId:0000}, error message: {e}", id, e.Message);
+            logger.LogError("[StudySessionRepository] session lookup failed when GetForChat for StudySessionId {StudySessionId:0000}, error message: {e}", id, e.Message);
             return null;
         }
     }

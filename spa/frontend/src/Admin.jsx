@@ -53,19 +53,14 @@ function Students({ api }) {
 function ManagedRooms({ api }) {
   const rooms = useData(api, '/api/rooms');
   const [editing, setEditing] = useState(null);
-  const [formVersion, setFormVersion] = useState(0);
   const editorRef = useRef(null);
   useReveal(editorRef, editing?.roomId);
-  function clearEditor() {
-    setEditing(null);
-    setFormVersion(value => value + 1);
-  }
   return <div className="panel" ref={editorRef}>
     <h3 tabIndex="-1" data-reveal-focus>{editing ? `Edit room ${editing.name}` : 'Create a room'}</h3>
-    <ActionForm key={`${editing?.roomId || 'new'}-${formVersion}`} onSubmit={async values => {
+    <ActionForm key={editing?.roomId ?? 'new'} reset onSubmit={async values => {
       const body = { ...values, floor: Number(values.floor), capacity: Number(values.capacity), isAvailable: values.isAvailable === 'on' };
       await api(editing ? `/api/rooms/${editing.roomId}` : '/api/rooms', { method: editing ? 'PUT' : 'POST', body });
-      clearEditor();
+      setEditing(null);
       rooms.reload();
     }}>
       <div className="form-grid">
@@ -75,7 +70,7 @@ function ManagedRooms({ api }) {
       </div>
       <label className="checkbox"><input name="isAvailable" type="checkbox" defaultChecked={editing ? editing.isAvailable : true} /> Enabled for booking</label>
       <div className="toolbar"><button type="submit">{editing ? 'Save room' : 'Create room'}</button>
-        {editing && <button type="button" className="secondary" onClick={clearEditor}>Close room editor</button>}
+        {editing && <button type="button" className="secondary" onClick={() => setEditing(null)}>Close room editor</button>}
       </div>
     </ActionForm>
     <LoadState resource={rooms} />
@@ -85,7 +80,7 @@ function ManagedRooms({ api }) {
         <ActionForm onSubmit={async () => {
           if (!window.confirm(`Delete room ${room.name}? This cannot be undone.`)) return;
           await api(`/api/rooms/${room.roomId}`, { method: 'DELETE' });
-          if (editing?.roomId === room.roomId) clearEditor();
+          if (editing?.roomId === room.roomId) setEditing(null);
           rooms.reload();
         }}><button className="danger" type="submit">Delete room</button></ActionForm>
       </div>

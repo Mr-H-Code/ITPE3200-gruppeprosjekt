@@ -5,23 +5,20 @@ using Microsoft.Extensions.Logging;
 
 namespace ITPE3200.Infrastructure.Data;
 
-public class SessionParticipantRepository : ISessionParticipantRepository
+public enum SessionJoinStatus { Joined, NotFound, Closed, AlreadyMember, Full, Failed }
+
+public enum SessionLeaveStatus { Left, NotFound, Failed }
+
+public class SessionParticipantRepository(
+    ApplicationDbContext db,
+    ILogger<SessionParticipantRepository> logger)
 {
-    private readonly ApplicationDbContext _db;
-    private readonly ILogger<SessionParticipantRepository> _logger;
-
-    public SessionParticipantRepository(ApplicationDbContext db, ILogger<SessionParticipantRepository> logger)
-    {
-        _db = db;
-        _logger = logger;
-    }
-
     public async Task<SessionJoinStatus> Join(int sessionId, string userId)
     {
         try
         {
-            await using var transaction = await _db.Database.BeginTransactionAsync(IsolationLevel.Serializable);
-            var session = await _db.StudySessions
+            await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable);
+            var session = await db.StudySessions
                 .Include(s => s.Room)
                 .Include(s => s.Participants)
                 .SingleOrDefaultAsync(s => s.StudySessionId == sessionId);
@@ -35,19 +32,19 @@ public class SessionParticipantRepository : ISessionParticipantRepository
             if (1 + session.Participants.Count >= session.Room.Capacity)
                 return SessionJoinStatus.Full;
 
-            _db.SessionParticipants.Add(new SessionParticipant
+            db.SessionParticipants.Add(new SessionParticipant
             {
                 StudySessionId = sessionId,
                 UserId = userId
             });
-            await _db.SaveChangesAsync();
+            await db.SaveChangesAsync();
             await transaction.CommitAsync();
             return SessionJoinStatus.Joined;
         }
         catch (Exception e)
         {
-            _logger.LogError("[SessionParticipantRepository] Join failed for StudySessionId {StudySessionId:0000}, error message: {e}", sessionId, e.Message);
-            _db.ChangeTracker.Clear();
+            logger.LogError("[SessionParticipantRepository] Join failed for StudySessionId {StudySessionId:0000}, error message: {e}", sessionId, e.Message);
+            db.ChangeTracker.Clear();
             return SessionJoinStatus.Failed;
         }
     }
@@ -56,18 +53,18 @@ public class SessionParticipantRepository : ISessionParticipantRepository
     {
         try
         {
-            var participant = await _db.SessionParticipants.SingleOrDefaultAsync(
+            var participant = await db.SessionParticipants.SingleOrDefaultAsync(
                 p => p.StudySessionId == sessionId && p.UserId == userId);
             if (participant == null)
                 return SessionLeaveStatus.NotFound;
 
-            _db.SessionParticipants.Remove(participant);
-            await _db.SaveChangesAsync();
+            db.SessionParticipants.Remove(participant);
+            await db.SaveChangesAsync();
             return SessionLeaveStatus.Left;
         }
         catch (Exception e)
         {
-            _logger.LogError("[SessionParticipantRepository] Leave failed for StudySessionId {StudySessionId:0000}, error message: {e}", sessionId, e.Message);
+            logger.LogError("[SessionParticipantRepository] Leave failed for StudySessionId {StudySessionId:0000}, error message: {e}", sessionId, e.Message);
             return SessionLeaveStatus.Failed;
         }
     }

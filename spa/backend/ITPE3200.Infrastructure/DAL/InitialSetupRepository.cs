@@ -4,27 +4,20 @@ using Microsoft.Extensions.Logging;
 
 namespace ITPE3200.Infrastructure.Data;
 
-public class InitialSetupRepository : IInitialSetupRepository
+public class InitialSetupRepository(
+    ApplicationDbContext db,
+    ILogger<InitialSetupRepository> logger)
 {
-    private readonly ApplicationDbContext _db;
-    private readonly ILogger<InitialSetupRepository> _logger;
-
-    public InitialSetupRepository(ApplicationDbContext db, ILogger<InitialSetupRepository> logger)
-    {
-        _db = db;
-        _logger = logger;
-    }
-
     public async Task<bool> IsAvailable(CancellationToken cancellationToken = default)
     {
         try
         {
-            return !await _db.InitialSetupCompletions.AnyAsync(cancellationToken) &&
-                !await _db.Users.AnyAsync(cancellationToken);
+            return !await db.InitialSetupCompletions.AnyAsync(cancellationToken) &&
+                !await db.Users.AnyAsync(cancellationToken);
         }
         catch (Exception e) when (!cancellationToken.IsCancellationRequested)
         {
-            _logger.LogError("[InitialSetupRepository] IsAvailable() failed, error message: {e}", e.Message);
+            logger.LogError("[InitialSetupRepository] IsAvailable() failed, error message: {e}", e.Message);
             throw;
         }
     }
@@ -33,19 +26,19 @@ public class InitialSetupRepository : IInitialSetupRepository
     {
         try
         {
-            await using var transaction = await _db.Database.BeginTransactionAsync(IsolationLevel.Serializable, cancellationToken);
+            await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, cancellationToken);
             if (!await setupAction())
                 return false;
 
-            _db.InitialSetupCompletions.Add(new InitialSetupCompletion());
-            await _db.SaveChangesAsync(cancellationToken);
+            db.InitialSetupCompletions.Add(new InitialSetupCompletion());
+            await db.SaveChangesAsync(cancellationToken);
             await transaction.CommitAsync(cancellationToken);
             return true;
         }
         catch (Exception e) when (!cancellationToken.IsCancellationRequested)
         {
-            _logger.LogError("[InitialSetupRepository] RunSetup() failed, error message: {e}", e.Message);
-            _db.ChangeTracker.Clear();
+            logger.LogError("[InitialSetupRepository] RunSetup() failed, error message: {e}", e.Message);
+            db.ChangeTracker.Clear();
             throw;
         }
     }

@@ -10,7 +10,7 @@ namespace ITPE3200.Web.Features.Authentication.Setup;
 [EnableRateLimiting("authentication")]
 [Route("setup")]
 public sealed class SetupController(
-    IInitialSetupRepository setupRepository,
+    InitialSetupRepository setupRepository,
     UserManager<IdentityUser> users,
     RoleManager<IdentityRole> roles,
     SignInManager<IdentityUser> signIn,

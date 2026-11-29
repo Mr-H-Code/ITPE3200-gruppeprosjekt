@@ -8,46 +8,33 @@ namespace ITPE3200.Api.Services;
 
 public sealed record JwtSigningSettings(string Issuer, string Audience, SigningCredentials Credentials);
 
-public sealed class AuthService : IAuthService
+public sealed class AuthService(
+    UserManager<IdentityUser> users,
+    SignInManager<IdentityUser> signIn,
+    JwtSigningSettings jwt,
+    ILogger<AuthService> logger)
 {
-    private readonly UserManager<IdentityUser> _users;
-    private readonly SignInManager<IdentityUser> _signIn;
-    private readonly JwtSigningSettings _jwt;
-    private readonly ILogger<AuthService> _logger;
-
-    public AuthService(
-        UserManager<IdentityUser> users,
-        SignInManager<IdentityUser> signIn,
-        JwtSigningSettings jwt,
-        ILogger<AuthService> logger)
-    {
-        _users = users;
-        _signIn = signIn;
-        _jwt = jwt;
-        _logger = logger;
-    }
-
     public async Task<LoginResponseDto?> Login(LoginDto input, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        var user = await _users.FindByEmailAsync(input.Email.Trim());
+        var user = await users.FindByEmailAsync(input.Email.Trim());
         if (user == null)
             return Reject();
 
-        var result = await _signIn.CheckPasswordSignInAsync(user, input.Password, lockoutOnFailure: true);
+        var result = await signIn.CheckPasswordSignInAsync(user, input.Password, lockoutOnFailure: true);
         if (!result.Succeeded)
             return Reject();
 
         // Never issue a password-only token for an account that requires a second factor.
-        if (await _users.GetTwoFactorEnabledAsync(user))
+        if (await users.GetTwoFactorEnabledAsync(user))
             return Reject();
 
-        var reset = await _users.ResetAccessFailedCountAsync(user);
+        var reset = await users.ResetAccessFailedCountAsync(user);
         if (!reset.Succeeded)
             throw new InvalidOperationException("Could not reset the failed sign-in count.");
 
-        var roles = (await _users.GetRolesAsync(user)).ToArray();
-        var stamp = await _users.GetSecurityStampAsync(user);
+        var roles = (await users.GetRolesAsync(user)).ToArray();
+        var stamp = await users.GetSecurityStampAsync(user);
         var email = user.Email ?? throw new InvalidOperationException("The account has no email address.");
         var claims = new List<Claim>
         {
@@ -61,15 +48,15 @@ public sealed class AuthService : IAuthService
         var now = DateTimeOffset.UtcNow;
         var expires = now.AddHours(1);
         var token = new JwtSecurityToken(
-            issuer: _jwt.Issuer,
-            audience: _jwt.Audience,
+            issuer: jwt.Issuer,
+            audience: jwt.Audience,
             claims: claims,
             notBefore: now.UtcDateTime,
             expires: expires.UtcDateTime,
-            signingCredentials: _jwt.Credentials);
+            signingCredentials: jwt.Credentials);
 
         cancellationToken.ThrowIfCancellationRequested();
-        _logger.LogInformation("User {UserId} signed in to the API.", user.Id);
+        logger.LogInformation("User {UserId} signed in to the API.", user.Id);
         return new LoginResponseDto(
             new JwtSecurityTokenHandler().WriteToken(token),
             expires,
@@ -78,7 +65,7 @@ public sealed class AuthService : IAuthService
 
     private LoginResponseDto? Reject()
     {
-        _logger.LogWarning("API sign-in rejected.");
+        logger.LogWarning("API sign-in rejected.");
         return null;
     }
 }
