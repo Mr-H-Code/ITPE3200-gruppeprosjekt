@@ -8,7 +8,7 @@ and CSS; there is no router, state library, or component framework to learn firs
 
 With the .NET 10 SDK and Node.js 22.12+ with npm installed, run `npm start` (or `make run`) from the repository root. Open MVC at <https://localhost:7207> and React at <http://localhost:5173>. Trust the MVC development certificate once with `dotnet dev-certs https --trust` if needed. Press Ctrl+C to stop both apps.
 
-Sign in with each app’s existing account. MVC opens `mvc/ITPE3200.Web/itpe3200-development.db` and the SPA opens `spa/backend/ITPE3200.Api/subapp2-automated.db`. Each app creates its database if missing. On a fresh database, create the first administrator through the app. For the SPA, use the setup key printed in the terminal. Run `npm test` (or `make test`) for the full suite and passing summary. The tests use isolated databases.
+Sign in with each app’s existing account. MVC opens `mvc/ITPE3200.Web/itpe3200-development.db` and the SPA opens `spa/backend/ITPE3200.Api/subapp2-automated.db`. Each app creates its database if missing. For a fresh database in Development, create the first administrator using an email and password. In other environments, configure `InitialSetup__Key` on the server and enter its value during setup. Run `npm test` (or `make test`) for the full suite and passing summary. The tests use isolated databases.
 
 The direct frontend commands remain available:
 
@@ -51,7 +51,7 @@ npm --prefix frontend run dev
 
 ## What to click
 
-1. Sign in. On a fresh database with `InitialSetup:Key` configured, use **Set up
+1. Sign in. On a fresh development database, use **Set up
    the first administrator**, then sign in with that account.
 2. **Rooms**: search, press **Book**, enter a future date and slot, and submit.
 3. **My bookings**: inspect, edit, or cancel your own bookings.

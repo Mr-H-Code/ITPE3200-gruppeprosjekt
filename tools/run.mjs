@@ -46,9 +46,7 @@ for (const project of [mvc, api]) {
   if (build.status !== 0) process.exit(build.status ?? 1);
 }
 
-const setupKey = process.env.InitialSetup__Key ?? randomBytes(32).toString('base64url');
 console.log('MVC: https://localhost:7207\nSPA: http://localhost:5173');
-console.log(`SPA first-administrator setup key: ${setupKey}`);
 serve('dotnet', ['bin/Debug/net10.0/ITPE3200.Web.dll'], mvc, {
   ASPNETCORE_ENVIRONMENT: 'Development',
   ASPNETCORE_URLS: 'https://localhost:7207;http://localhost:5175',
@@ -58,7 +56,6 @@ serve('dotnet', ['bin/Debug/net10.0/ITPE3200.Api.dll'], api, {
   ASPNETCORE_ENVIRONMENT: 'Development',
   ASPNETCORE_URLS: 'http://127.0.0.1:5080',
   ConnectionStrings__DefaultConnection: `Data Source=${apiDatabase}`,
-  InitialSetup__Key: setupKey,
   Frontend__Origin: 'http://localhost:5173',
   Jwt__Issuer: 'ITPE3200.Subapp2',
   Jwt__Audience: 'ITPE3200.Subapp2.Frontend',

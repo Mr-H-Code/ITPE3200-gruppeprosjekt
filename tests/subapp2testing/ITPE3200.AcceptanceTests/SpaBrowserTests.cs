@@ -17,6 +17,29 @@ namespace Subapp2.AcceptanceTests;
 [Trait("Category", "Browser")]
 public sealed class SpaBrowserTests(BrowserFixture browser, ITestOutputHelper output) : IClassFixture<BrowserFixture>
 {
+    [Theory]
+    [InlineData("Development", false)]
+    [InlineData("Production", true)]
+    public Task Fresh_installation_prompts_for_the_key_only_when_required(string environment, bool requiresKey) =>
+        RunAsync(async (app, page, _) =>
+        {
+            if (!requiresKey)
+                app.Services.GetRequiredService<IConfiguration>()["InitialSetup:Key"] = null;
+            await page.GotoAsync("/");
+            var setup = page.GetByRole(AriaRole.Button, new() { Name = "Set up the first administrator" });
+            await setup.ClickAsync();
+            var key = page.GetByLabel("Private setup key");
+            await Expect(key).ToHaveCountAsync(requiresKey ? 1 : 0);
+            if (requiresKey) await key.FillAsync(ApiApplication.SetupKey);
+            await page.GetByLabel("Email", new() { Exact = true }).FillAsync(ApiApplication.Admin);
+            await page.GetByLabel("Password (15–128 characters)", new() { Exact = true }).FillAsync(ApiApplication.Password);
+            await page.GetByLabel("Confirm password", new() { Exact = true }).FillAsync(ApiApplication.Password);
+            await page.GetByRole(AriaRole.Button, new() { Name = "Create administrator" }).ClickAsync();
+            await Expect(page.GetByText("Administrator created. Sign in with your new account.")).ToBeVisibleAsync();
+            await SignInAsync(page, ApiApplication.Admin);
+            await Expect(page.GetByRole(AriaRole.Button, new() { Name = "Admin", Exact = true })).ToBeVisibleAsync();
+        }, accounts: false, environment: environment);
+
     [Fact]
     public Task Restoring_after_a_temporary_outage_keeps_the_session() => RunAsync(async (_, page, _) =>
     {
@@ -282,9 +305,10 @@ public sealed class SpaBrowserTests(BrowserFixture browser, ITestOutputHelper ou
     }
 
     private async Task RunAsync(Func<ApiApplication, IPage, Func<Task<IPage>>, Task> scenario,
+        bool accounts = true, string environment = "Testing",
         [CallerMemberName] string testName = "")
     {
-        await using var app = await ApiApplication.StartAsync(useKestrel: true);
+        await using var app = await ApiApplication.StartAsync(accounts: accounts, useKestrel: true, environment: environment);
         await using var frontend = await FrontendServer.StartAsync(app.BaseUrl);
         app.Services.GetRequiredService<IConfiguration>()["Frontend:Origin"] = frontend.BaseUrl;
 

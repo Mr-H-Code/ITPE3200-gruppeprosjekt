@@ -11,11 +11,15 @@ public sealed class InitialSetupService(
     InitialSetupRepository setupRepository,
     UserManager<IdentityUser> users,
     RoleManager<IdentityRole> roles,
+    IWebHostEnvironment environment,
     IConfiguration configuration,
     ILogger<InitialSetupService> logger)
 {
+    private readonly string? operatorKey = configuration["InitialSetup:Key"];
+    public bool RequiresKey => !environment.IsDevelopment();
+
     public async Task<bool> IsAvailable(CancellationToken cancellationToken) =>
-        !string.IsNullOrWhiteSpace(configuration["InitialSetup:Key"]) &&
+        (!RequiresKey || !string.IsNullOrWhiteSpace(operatorKey)) &&
         await setupRepository.IsAvailable(cancellationToken);
 
     public async Task CreateAdmin(InitialAdminDto input, CancellationToken cancellationToken)
@@ -23,10 +27,9 @@ public sealed class InitialSetupService(
         if (!await IsAvailable(cancellationToken))
             throw StudyRoomPolicy.Missing();
 
-        var expectedKey = configuration["InitialSetup:Key"]!;
-        if (!CryptographicOperations.FixedTimeEquals(
-                SHA256.HashData(Encoding.UTF8.GetBytes(input.SetupKey)),
-                SHA256.HashData(Encoding.UTF8.GetBytes(expectedKey))))
+        if (RequiresKey && !CryptographicOperations.FixedTimeEquals(
+                SHA256.HashData(Encoding.UTF8.GetBytes(input.SetupKey ?? string.Empty)),
+                SHA256.HashData(Encoding.UTF8.GetBytes(operatorKey!))))
             throw StudyRoomPolicy.Invalid("invalid_setup", "Unable to complete setup.");
 
         var completed = await setupRepository.RunSetup(async () =>

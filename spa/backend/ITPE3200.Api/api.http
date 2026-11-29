@@ -8,11 +8,11 @@
 @setupKey = replace-locally-do-not-commit-real-key
 @adminPassword = replace-with-your-local-admin-password
 
-### Setup availability (false until InitialSetup:Key is configured, or after completion)
+### Setup status (available and requiresKey)
 GET {{baseUrl}}/api/setup
 Accept: application/json
 
-### One-time admin setup (only available on a fresh database)
+### One-time admin setup (omit setupKey in Development)
 POST {{baseUrl}}/api/setup
 Content-Type: application/json
 

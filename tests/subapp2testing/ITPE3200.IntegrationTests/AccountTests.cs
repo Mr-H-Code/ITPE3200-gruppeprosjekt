@@ -31,15 +31,22 @@ public sealed class AccountTests
     [Fact]
     public async Task Setup_requires_the_operator_key_and_stays_closed_if_the_admin_is_deleted()
     {
-        await using var app = await ApiApplication.StartAsync(accounts: false);
+        await using var app = await ApiApplication.StartAsync(accounts: false, environment: "Production");
         using var visitor = app.Anonymous();
-        Assert.True((await visitor.GetFromJsonAsync<SetupStatusDto>("/api/setup"))!.Available);
+        var configuration = app.Services.GetRequiredService<IConfiguration>();
+        configuration["InitialSetup:Key"] = null;
         var input = new InitialAdminDto
         {
             Email = ApiApplication.Admin, Password = ApiApplication.Password,
-            ConfirmPassword = ApiApplication.Password, SetupKey = "wrong"
+            ConfirmPassword = ApiApplication.Password
         };
+        Assert.Equal(new SetupStatusDto(false, true), await visitor.GetFromJsonAsync<SetupStatusDto>("/api/setup"));
+        await ProblemAsync(await visitor.PostAsJsonAsync("/api/setup", input), HttpStatusCode.NotFound, "not_found");
+        configuration["InitialSetup:Key"] = ApiApplication.SetupKey;
+        Assert.Equal(new SetupStatusDto(true, true), await visitor.GetFromJsonAsync<SetupStatusDto>("/api/setup"));
         await ProblemAsync(await visitor.PostAsJsonAsync("/api/setup", input), HttpStatusCode.BadRequest, "invalid_setup");
+        await ProblemAsync(await visitor.PostAsJsonAsync("/api/setup", input with { SetupKey = "wrong" }),
+            HttpStatusCode.BadRequest, "invalid_setup");
         await app.WithDatabaseAsync(async db => Assert.Empty(await db.Users.ToListAsync()));
         using var created = await visitor.PostAsJsonAsync("/api/setup", input with { SetupKey = ApiApplication.SetupKey });
         Assert.Equal(HttpStatusCode.NoContent, created.StatusCode);
