@@ -19,19 +19,6 @@ public class BookingRepository : IBookingRepository
     private IQueryable<Booking> WithRelations() =>
         _db.Bookings.Include(b => b.Room).Include(b => b.StudySession);
 
-    public async Task<IEnumerable<Booking>?> GetAll()
-    {
-        try
-        {
-            return await WithRelations().AsNoTracking().OrderBy(b => b.StartTime).ToListAsync();
-        }
-        catch (Exception e)
-        {
-            _logger.LogError("[BookingRepository] bookings ToListAsync() failed when GetAll(), error message: {e}", e.Message);
-            return null;
-        }
-    }
-
     public async Task<IEnumerable<Booking>?> GetByUser(string userId)
     {
         try
@@ -44,19 +31,6 @@ public class BookingRepository : IBookingRepository
         catch (Exception e)
         {
             _logger.LogError("[BookingRepository] bookings ToListAsync() failed when GetByUser() for UserId {UserId}, error message: {e}", userId, e.Message);
-            return null;
-        }
-    }
-
-    public async Task<Booking?> GetBookingById(int id)
-    {
-        try
-        {
-            return await WithRelations().AsNoTracking().SingleOrDefaultAsync(b => b.BookingId == id);
-        }
-        catch (Exception e)
-        {
-            _logger.LogError("[BookingRepository] booking lookup failed when GetBookingById for BookingId {BookingId:0000}, error message: {e}", id, e.Message);
             return null;
         }
     }
@@ -74,58 +48,6 @@ public class BookingRepository : IBookingRepository
         {
             _logger.LogError("[BookingRepository] booking lookup failed when GetOwnedById for BookingId {BookingId:0000}, error message: {e}", id, e.Message);
             return null;
-        }
-    }
-
-    public async Task<bool> Create(Booking booking)
-    {
-        try
-        {
-            _db.Bookings.Add(booking);
-            await _db.SaveChangesAsync();
-            return true;
-        }
-        catch (Exception e)
-        {
-            _logger.LogError("[BookingRepository] booking creation failed for booking {@booking}, error message: {e}", booking, e.Message);
-            return false;
-        }
-    }
-
-    public async Task<bool> Update(Booking booking)
-    {
-        try
-        {
-            _db.Bookings.Update(booking);
-            await _db.SaveChangesAsync();
-            return true;
-        }
-        catch (Exception e)
-        {
-            _logger.LogError("[BookingRepository] booking update failed for BookingId {BookingId:0000}, error message: {e}", booking.BookingId, e.Message);
-            return false;
-        }
-    }
-
-    public async Task<bool> Delete(int id)
-    {
-        try
-        {
-            var booking = await _db.Bookings.FindAsync(id);
-            if (booking == null)
-            {
-                _logger.LogError("[BookingRepository] booking not found for the BookingId {BookingId:0000}", id);
-                return false;
-            }
-
-            _db.Bookings.Remove(booking);
-            await _db.SaveChangesAsync();
-            return true;
-        }
-        catch (Exception e)
-        {
-            _logger.LogError("[BookingRepository] booking deletion failed for the BookingId {BookingId:0000}, error message: {e}", id, e.Message);
-            return false;
         }
     }
 
