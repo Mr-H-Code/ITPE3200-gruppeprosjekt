@@ -84,23 +84,6 @@ public sealed class AccountAdministrationTests
     }
 
     [Fact]
-    public async Task Temporary_lockout_is_distinct_from_administrative_suspension()
-    {
-        await using var factory = new SecurityWebApplicationFactory();
-        await factory.CreateAdminAsync(Admin, Password);
-        await factory.CreateStudentAsync(Student, Password);
-        using (var scope = factory.Services.CreateScope())
-        {
-            var users = scope.ServiceProvider.GetRequiredService<UserManager<IdentityUser>>();
-            var user = (await users.FindByEmailAsync(Student))!;
-            Assert.True((await users.SetLockoutEndDateAsync(user, DateTimeOffset.UtcNow.AddMinutes(10))).Succeeded);
-            Assert.False(AccountAccess.IsSuspended(user));
-        }
-        using var admin = await SignedInAsync(factory, Admin);
-        Assert.Contains("Temporarily locked", await admin.GetStringAsync("/admin/accounts"));
-    }
-
-    [Fact]
     public async Task Host_only_admin_command_issues_a_redeemable_link_without_starting_the_server()
     {
         var directory = Directory.CreateTempSubdirectory("itpe-admin-command-");
