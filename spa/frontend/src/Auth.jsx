@@ -25,7 +25,8 @@ export function Login({ api, onLogin, notice }) {
     {creatingAdmin ? <ActionForm key="setup" onSubmit={createAdmin}>
       <label>Email<input name="email" type="email" autoComplete="username" required maxLength={256} /></label>
       <PasswordFields />
-      <label>Private setup key<input name="setupKey" type="password" required maxLength={256} autoComplete="off" /></label>
+      {setup.data?.requiresKey !== false &&
+        <label>Private setup key<input name="setupKey" type="password" required maxLength={256} autoComplete="off" /></label>}
       <button type="submit">Create administrator</button>
     </ActionForm> : <ActionForm key="login" onSubmit={async values => onLogin(await api('/api/auth/login', { method: 'POST', body: values }))}>
       <label>Email<input name="email" type="email" autoComplete="username" required maxLength={256} /></label>

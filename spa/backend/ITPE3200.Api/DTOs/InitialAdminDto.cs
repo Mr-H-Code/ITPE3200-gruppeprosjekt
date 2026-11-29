@@ -14,9 +14,9 @@ public sealed record InitialAdminDto
     [Required, StringLength(128), Compare(nameof(Password), ErrorMessage = "The passwords do not match.")]
     public string ConfirmPassword { get; init; } = string.Empty;
 
-    [Required, StringLength(256)]
-    public string SetupKey { get; init; } = string.Empty;
+    [StringLength(256)]
+    public string? SetupKey { get; init; }
 }
 
 /// <summary>Whether the installation permits first-administrator setup.</summary>
-public sealed record SetupStatusDto(bool Available);
+public sealed record SetupStatusDto(bool Available, bool RequiresKey);

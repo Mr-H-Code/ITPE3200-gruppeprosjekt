@@ -41,20 +41,22 @@ internal sealed class ApiApplication : WebApplicationFactory<AuthController>
 
     private readonly DirectoryInfo directory = Directory.CreateTempSubdirectory("itpe3200-subapp2-");
     private readonly bool useKestrel;
+    private readonly string environment;
     private string DatabasePath => Path.Combine(directory.FullName, "test.db");
     public int RoomId { get; private set; }
     public int OtherRoomId { get; private set; }
     public string BaseUrl { get; private set; } = null!;
 
-    private ApiApplication(bool useKestrel)
+    private ApiApplication(bool useKestrel, string environment)
     {
         this.useKestrel = useKestrel;
+        this.environment = environment;
         if (useKestrel) UseKestrel(options => options.Listen(IPAddress.Loopback, 0));
     }
 
-    public static async Task<ApiApplication> StartAsync(bool accounts = true, bool useKestrel = false)
+    public static async Task<ApiApplication> StartAsync(bool accounts = true, bool useKestrel = false, string environment = "Testing")
     {
-        var app = new ApiApplication(useKestrel);
+        var app = new ApiApplication(useKestrel, environment);
         try
         {
             await app.InitializeAsync(accounts);
@@ -84,7 +86,7 @@ internal sealed class ApiApplication : WebApplicationFactory<AuthController>
 
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
-        builder.UseEnvironment("Testing");
+        builder.UseEnvironment(environment);
         builder.ConfigureTestServices(services =>
         {
             services.AddDataProtection().UseEphemeralDataProtectionProvider();

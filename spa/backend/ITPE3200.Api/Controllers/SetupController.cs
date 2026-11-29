@@ -17,7 +17,7 @@ public class SetupController(InitialSetupService setupService) : ControllerBase
     [EndpointSummary("Checks whether first-administrator setup is available")]
     [ProducesResponseType<SetupStatusDto>(StatusCodes.Status200OK)]
     public async Task<ActionResult<SetupStatusDto>> Status(CancellationToken cancellationToken) =>
-        Ok(new SetupStatusDto(await setupService.IsAvailable(cancellationToken)));
+        Ok(new SetupStatusDto(await setupService.IsAvailable(cancellationToken), setupService.RequiresKey));
 
     [HttpPost]
     [EndpointSummary("Creates the first administrator and permanently closes setup")]
