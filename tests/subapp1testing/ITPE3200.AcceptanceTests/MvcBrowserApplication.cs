@@ -46,6 +46,12 @@ internal sealed class MvcBrowserApplication : WebApplicationFactory<Program>
     public MvcBrowserApplication()
     {
         connection.Open();
+        certificate = CreateServerCertificate();
+        UseKestrel(options => options.Listen(IPAddress.Loopback, 0, endpoint => endpoint.UseHttps(certificate)));
+    }
+
+    private static X509Certificate2 CreateServerCertificate()
+    {
         using var key = RSA.Create(2048);
         var request = new CertificateRequest("CN=localhost", key,
             HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
@@ -53,9 +59,13 @@ internal sealed class MvcBrowserApplication : WebApplicationFactory<Program>
         names.AddDnsName("localhost");
         names.AddIpAddress(IPAddress.Loopback);
         request.CertificateExtensions.Add(names.Build());
-        certificate = request.CreateSelfSigned(DateTimeOffset.UtcNow.AddDays(-1), DateTimeOffset.UtcNow.AddDays(1));
+        var generated = request.CreateSelfSigned(DateTimeOffset.UtcNow.AddDays(-1), DateTimeOffset.UtcNow.AddDays(1));
+        if (!OperatingSystem.IsWindows())
+            return generated;
 
-        UseKestrel(options => options.Listen(IPAddress.Loopback, 0, endpoint => endpoint.UseHttps(certificate)));
+        // Schannel needs a named private key for the server-side TLS handshake.
+        using (generated)
+            return X509CertificateLoader.LoadPkcs12(generated.Export(X509ContentType.Pkcs12), null, X509KeyStorageFlags.UserKeySet);
     }
 
     protected override void ConfigureWebHost(IWebHostBuilder builder)
