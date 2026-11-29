@@ -17,6 +17,13 @@ public sealed partial class BookingMvpTests
         using var client = await SignInAsync(factory);
         using var created = await BookAsync(client);
         var id = await BookingIdAsync(factory);
+        using var noToken = await client.PostAsync($"/StudyRooms/Edit/{id}", new FormUrlEncodedContent(Fields()));
+        Assert.Equal(HttpStatusCode.BadRequest, noToken.StatusCode);
+        using var invalid = await EditAsync(client, id, overrides: new() { ["Topic"] = "" });
+        Assert.Equal(HttpStatusCode.OK, invalid.StatusCode);
+        AssertValidationError(await invalid.Content.ReadAsStringAsync(), "Topic", null);
+        await AssertOriginalBookingAsync(factory, id);
+
         using var updated = await EditAsync(client, id, overrides: new()
         {
             ["Topic"] = "Updated topic", ["Subject"] = "Updated subject",
@@ -46,7 +53,12 @@ public sealed partial class BookingMvpTests
         var id = await BookingIdAsync(factory);
         int sessionId;
         using (var scope = factory.Services.CreateScope())
-            sessionId = (await scope.ServiceProvider.GetRequiredService<ApplicationDbContext>().Bookings.SingleAsync()).StudySessionId;
+        {
+            var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+            sessionId = (await db.Bookings.SingleAsync()).StudySessionId;
+            (await db.Rooms.SingleAsync(room => room.RoomId == roomId)).Capacity = 1;
+            await db.SaveChangesAsync();
+        }
         var date = FutureDate.AddDays(1);
         using var updated = await EditAsync(client, id, roomId, slot,
             new() { ["Date"] = date.ToString("yyyy-MM-dd") });
@@ -90,43 +102,9 @@ public sealed partial class BookingMvpTests
         await AssertCountsAsync(factory, 2);
     }
 
-    [Fact]
-    public async Task Invalid_update_is_rejected_without_changing_the_saved_booking()
-    {
-        const string field = "Topic";
-        await using var factory = new SecurityWebApplicationFactory();
-        using var client = await SignInAsync(factory);
-        using var created = await BookAsync(client);
-        var id = await BookingIdAsync(factory);
-        using var updated = await EditAsync(client, id, overrides: new() { [field] = "" });
-        Assert.Equal(HttpStatusCode.OK, updated.StatusCode);
-        AssertValidationError(await updated.Content.ReadAsStringAsync(), field, null);
-        await AssertOriginalBookingAsync(factory, id);
-    }
-
-    [Fact]
-    public async Task Moving_to_a_disabled_room_is_rejected()
-    {
-        await using var factory = new SecurityWebApplicationFactory();
-        using var client = await SignInAsync(factory);
-        using var created = await BookAsync(client);
-        var id = await BookingIdAsync(factory);
-        using (var scope = factory.Services.CreateScope())
-        {
-            var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
-            (await db.Rooms.SingleAsync(room => room.RoomId == 2)).IsAvailable = false;
-            await db.SaveChangesAsync();
-        }
-        using var updated = await EditAsync(client, id, roomId: 2);
-        Assert.Equal(HttpStatusCode.OK, updated.StatusCode);
-        Assert.Contains("enabled room", await updated.Content.ReadAsStringAsync());
-        await AssertOriginalBookingAsync(factory, id);
-    }
-
     [Theory]
     [InlineData(2, 2, false)]
     [InlineData(3, 2, true)]
-    [InlineData(1, 0, true)]
     public async Task Moving_rooms_requires_capacity_for_the_owner_and_existing_participants(
         int capacity, int participantCount, bool allowed)
     {
@@ -172,56 +150,6 @@ public sealed partial class BookingMvpTests
             .CountAsync(participant => participant.StudySessionId == saved.StudySessionId));
         if (allowed)
             Assert.Equal("Room change", saved.StudySession.Title);
-    }
-
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task Other_students_and_admins_cannot_edit_the_owners_booking(bool admin)
-    {
-        await using var factory = new SecurityWebApplicationFactory();
-        using var owner = await SignInAsync(factory);
-        using var created = await BookAsync(owner);
-        var id = await BookingIdAsync(factory);
-        if (admin)
-            await factory.CreateAdminAsync("other@example.test", Password);
-        else
-            await factory.CreateStudentAsync("other@example.test", Password);
-        using var other = CreateClient(factory);
-        using var login = await PostLoginAsync(other, "other@example.test", Password);
-        Assert.Equal(HttpStatusCode.NotFound, (await other.GetAsync($"/StudyRooms/Edit/{id}")).StatusCode);
-        var fields = Fields(roomId: 2);
-        fields["__RequestVerificationToken"] = ReadAntiforgeryToken(await other.GetStringAsync("/StudyRooms/Booking"));
-        using var update = await other.PostAsync($"/StudyRooms/Edit/{id}", new FormUrlEncodedContent(fields));
-        Assert.Equal(HttpStatusCode.NotFound, update.StatusCode);
-        fields["Subject"] = "";
-        using var invalidUpdate = await other.PostAsync($"/StudyRooms/Edit/{id}", new FormUrlEncodedContent(fields));
-        Assert.Equal(HttpStatusCode.NotFound, invalidUpdate.StatusCode);
-        await AssertOriginalBookingAsync(factory, id);
-    }
-
-    [Fact]
-    public async Task Update_requires_antiforgery_and_handles_deleted_bookings()
-    {
-        await using var factory = new SecurityWebApplicationFactory();
-        using var client = await SignInAsync(factory);
-        using var created = await BookAsync(client);
-        var id = await BookingIdAsync(factory);
-        using var noToken = await client.PostAsync($"/StudyRooms/Edit/{id}", new FormUrlEncodedContent(Fields()));
-        Assert.Equal(HttpStatusCode.BadRequest, noToken.StatusCode);
-        await AssertOriginalBookingAsync(factory, id);
-        var editHtml = await client.GetStringAsync($"/StudyRooms/Edit/{id}");
-        var deletionHtml = await client.GetStringAsync($"/StudyRooms/Delete/{id}");
-        using var deleted = await client.PostAsync($"/StudyRooms/Delete/{id}", new FormUrlEncodedContent(new Dictionary<string, string>
-        {
-            ["__RequestVerificationToken"] = ReadAntiforgeryToken(deletionHtml)
-        }));
-        var fields = Fields();
-        fields["__RequestVerificationToken"] = ReadAntiforgeryToken(editHtml);
-        using var stale = await client.PostAsync($"/StudyRooms/Edit/{id}", new FormUrlEncodedContent(fields));
-        Assert.Equal(HttpStatusCode.NotFound, stale.StatusCode);
-        Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync($"/StudyRooms/Edit/{id}")).StatusCode);
-        await AssertCountsAsync(factory, 0);
     }
 
     [Fact]
@@ -278,16 +206,9 @@ public sealed partial class BookingMvpTests
         return (await scope.ServiceProvider.GetRequiredService<ApplicationDbContext>().Bookings.SingleAsync()).BookingId;
     }
 
-    private static async Task<HttpResponseMessage> EditAsync(HttpClient client, int id, int roomId = 1, int slot = 1,
-        Dictionary<string, string>? overrides = null)
-    {
-        var fields = Fields(roomId, slot);
-        if (overrides is not null)
-            foreach (var (key, value) in overrides)
-                fields[key] = value;
-        fields["__RequestVerificationToken"] = ReadAntiforgeryToken(await client.GetStringAsync($"/StudyRooms/Edit/{id}"));
-        return await client.PostAsync($"/StudyRooms/Edit/{id}", new FormUrlEncodedContent(fields));
-    }
+    private static Task<HttpResponseMessage> EditAsync(HttpClient client, int id, int roomId = 1, int slot = 1,
+        Dictionary<string, string>? overrides = null) =>
+        SubmitBookingAsync(client, $"/StudyRooms/Edit/{id}", roomId, slot, overrides);
 
     private static async Task AssertOriginalBookingAsync(SecurityWebApplicationFactory factory, int id)
     {

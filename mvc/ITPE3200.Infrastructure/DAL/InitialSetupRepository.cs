@@ -4,26 +4,19 @@ using Microsoft.Extensions.Logging;
 
 namespace ITPE3200.Infrastructure.Data;
 
-public class InitialSetupRepository : IInitialSetupRepository
+public class InitialSetupRepository(
+    ApplicationDbContext db,
+    ILogger<InitialSetupRepository> logger)
 {
-    private readonly ApplicationDbContext _db;
-    private readonly ILogger<InitialSetupRepository> _logger;
-
-    public InitialSetupRepository(ApplicationDbContext db, ILogger<InitialSetupRepository> logger)
-    {
-        _db = db;
-        _logger = logger;
-    }
-
     public async Task<bool> IsAvailable()
     {
         try
         {
-            return !await _db.InitialSetupCompletions.AnyAsync() && !await _db.Users.AnyAsync();
+            return !await db.InitialSetupCompletions.AnyAsync() && !await db.Users.AnyAsync();
         }
         catch (Exception e)
         {
-            _logger.LogError("[InitialSetupRepository] IsAvailable() failed, error message: {e}", e.Message);
+            logger.LogError("[InitialSetupRepository] IsAvailable() failed, error message: {e}", e.Message);
             return false;
         }
     }
@@ -32,19 +25,19 @@ public class InitialSetupRepository : IInitialSetupRepository
     {
         try
         {
-            await using var transaction = await _db.Database.BeginTransactionAsync(IsolationLevel.Serializable);
+            await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable);
             if (!await setupAction())
                 return false;
 
-            _db.InitialSetupCompletions.Add(new InitialSetupCompletion());
-            await _db.SaveChangesAsync();
+            db.InitialSetupCompletions.Add(new InitialSetupCompletion());
+            await db.SaveChangesAsync();
             await transaction.CommitAsync();
             return true;
         }
         catch (Exception e)
         {
-            _logger.LogError("[InitialSetupRepository] RunSetup() failed, error message: {e}", e.Message);
-            _db.ChangeTracker.Clear();
+            logger.LogError("[InitialSetupRepository] RunSetup() failed, error message: {e}", e.Message);
+            db.ChangeTracker.Clear();
             return false;
         }
     }

@@ -11,20 +11,13 @@ namespace ITPE3200.Api.Controllers;
 [Route("api/setup")]
 [EnableRateLimiting("authentication")]
 [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
-public class SetupController : ControllerBase
+public class SetupController(InitialSetupService setupService) : ControllerBase
 {
-    private readonly IInitialSetupService _setupService;
-
-    public SetupController(IInitialSetupService setupService)
-    {
-        _setupService = setupService;
-    }
-
     [HttpGet]
     [EndpointSummary("Checks whether first-administrator setup is available")]
     [ProducesResponseType<SetupStatusDto>(StatusCodes.Status200OK)]
     public async Task<ActionResult<SetupStatusDto>> Status(CancellationToken cancellationToken) =>
-        Ok(new SetupStatusDto(await _setupService.IsAvailable(cancellationToken)));
+        Ok(new SetupStatusDto(await setupService.IsAvailable(cancellationToken)));
 
     [HttpPost]
     [EndpointSummary("Creates the first administrator and permanently closes setup")]
@@ -33,7 +26,7 @@ public class SetupController : ControllerBase
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound)]
     public async Task<IActionResult> CreateAdmin(InitialAdminDto input, CancellationToken cancellationToken)
     {
-        await _setupService.CreateAdmin(input, cancellationToken);
+        await setupService.CreateAdmin(input, cancellationToken);
         return NoContent();
     }
 }

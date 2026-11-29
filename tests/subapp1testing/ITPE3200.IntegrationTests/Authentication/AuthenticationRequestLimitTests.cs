@@ -27,29 +27,52 @@ public sealed class AuthenticationRequestLimitTests
             builder.ConfigureTestServices(services =>
                 services.AddSingleton<IStartupFilter, TestClientIpStartupFilter>()));
         using var first = CreateClientWithIp(factory, "192.0.2.1");
-        await FillBudgetAsync(first);
+        var tokenPage = await first.GetStringAsync("/setup");
+        await FillBudgetAsync(first, alreadyUsed: 1);
 
-        using var setup = await first.GetAsync("/setup");
-        await AssertRateLimitedAsync(setup);
+        using var rejectedSetup = await first.PostAsync("/setup", new FormUrlEncodedContent(new Dictionary<string, string>
+        {
+            ["Email"] = Email, ["Password"] = Password, ["ConfirmPassword"] = Password,
+            ["__RequestVerificationToken"] = ReadAntiforgeryToken(tokenPage)
+        }));
+        await AssertRateLimitedAsync(rejectedSetup);
+        using (var scope = factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+            Assert.False(await db.Users.AnyAsync());
+            Assert.False(await db.Roles.AnyAsync());
+            Assert.False(await db.InitialSetupCompletions.AnyAsync());
+        }
+
+        foreach (var path in new[] { "/setup", "/account/two-factor", "/account/reset-password" })
+        {
+            using var limited = await first.GetAsync(path);
+            await AssertRateLimitedAsync(limited);
+            AssertSensitiveHeaders(limited);
+        }
 
         using var sameIp = CreateClientWithIp(factory, "192.0.2.1");
         sameIp.DefaultRequestHeaders.Add("X-Forwarded-For", "192.0.2.2");
         sameIp.DefaultRequestHeaders.Add("Forwarded", "for=192.0.2.2");
-        using var activation = await sameIp.GetAsync("/account/activate");
+        const string token = "secret-test-token-never-echo";
+        using var activation = await sameIp.GetAsync($"/account/activate?userId=missing&token={token}");
         await AssertRateLimitedAsync(activation);
+        AssertSensitiveHeaders(activation);
+        Assert.DoesNotContain(token, await activation.Content.ReadAsStringAsync());
 
         using var differentIp = CreateClientWithIp(factory, "192.0.2.2");
         Assert.Equal(HttpStatusCode.OK, (await differentIp.GetAsync("/account/login")).StatusCode);
     }
 
     [Fact]
-    public async Task Rate_limited_login_does_not_create_a_session_or_count_a_password_failure()
+    public async Task Exhausted_login_budget_blocks_new_sign_ins_and_allows_existing_users_to_sign_out()
     {
         await using var factory = new SecurityWebApplicationFactory();
         await factory.CreateStudentAsync(Email, Password);
         using var client = CreateClient(factory);
+        using var signedIn = await MvcAuthTestHelpers.SignedInAsync(factory, Email);
         var html = await client.GetStringAsync("/account/login");
-        await FillBudgetAsync(client, alreadyUsed: 1);
+        await FillBudgetAsync(client, alreadyUsed: 3);
 
         using var response = await client.PostAsync("/account/login",
             new FormUrlEncodedContent(new Dictionary<string, string>
@@ -74,31 +97,10 @@ public sealed class AuthenticationRequestLimitTests
         var user = await users.FindByEmailAsync(Email);
         Assert.NotNull(user);
         Assert.Equal(0, await users.GetAccessFailedCountAsync(user));
-    }
 
-    [Fact]
-    public async Task Rate_limited_initial_setup_creates_nothing()
-    {
-        await using var factory = new SecurityWebApplicationFactory();
-        using var client = CreateClient(factory);
-        var html = await client.GetStringAsync("/setup");
-        await FillBudgetAsync(client, alreadyUsed: 1);
-
-        using var response = await client.PostAsync("/setup",
-            new FormUrlEncodedContent(new Dictionary<string, string>
-            {
-                ["Email"] = Email,
-                ["Password"] = Password,
-                ["ConfirmPassword"] = Password,
-                ["__RequestVerificationToken"] = ReadAntiforgeryToken(html)
-            }));
-        await AssertRateLimitedAsync(response);
-
-        using var scope = factory.Services.CreateScope();
-        var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
-        Assert.Equal(0, await db.Users.CountAsync());
-        Assert.Equal(0, await db.Roles.CountAsync());
-        Assert.Equal(0, await db.InitialSetupCompletions.CountAsync());
+        using var logout = await MvcAuthTestHelpers.FormAsync(signedIn, "/account/logout", new(), tokenPage: "/dashboard");
+        Assert.Equal(HttpStatusCode.Redirect, logout.StatusCode);
+        Assert.Equal(HttpStatusCode.Redirect, (await signedIn.GetAsync("/dashboard")).StatusCode);
     }
 
     [Fact]
@@ -148,28 +150,6 @@ public sealed class AuthenticationRequestLimitTests
         Assert.True(await userManager.VerifyUserTokenAsync(account,
             userManager.Options.Tokens.PasswordResetTokenProvider,
             UserManager<IdentityUser>.ResetPasswordTokenPurpose, token));
-    }
-
-    [Fact]
-    public async Task Dashboard_and_logout_remain_available_after_auth_budget_is_exhausted()
-    {
-        await using var factory = new SecurityWebApplicationFactory();
-        await factory.CreateStudentAsync(Email, Password);
-        using var client = CreateClient(factory);
-        using var login = await PostLoginAsync(client, Email, Password);
-        Assert.Equal(HttpStatusCode.Redirect, login.StatusCode);
-        await FillBudgetAsync(client, alreadyUsed: 2);
-        using var limited = await client.GetAsync("/account/login");
-        await AssertRateLimitedAsync(limited);
-
-        var dashboard = await client.GetStringAsync("/dashboard");
-        using var logout = await client.PostAsync("/account/logout",
-            new FormUrlEncodedContent(new Dictionary<string, string>
-            {
-                ["__RequestVerificationToken"] = ReadAntiforgeryToken(dashboard)
-            }));
-        Assert.Equal(HttpStatusCode.Redirect, logout.StatusCode);
-        Assert.Equal(HttpStatusCode.Redirect, (await client.GetAsync("/dashboard")).StatusCode);
     }
 
     private static async Task FillBudgetAsync(HttpClient client, int alreadyUsed = 0)

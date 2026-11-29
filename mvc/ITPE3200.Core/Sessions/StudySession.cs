@@ -1,6 +1,5 @@
 using ITPE3200.Core.Bookings;
 using ITPE3200.Core.Rooms;
-using ITPE3200.Core.Users;
 using System.ComponentModel.DataAnnotations;
 namespace ITPE3200.Core.Sessions;
 

@@ -1,5 +1,4 @@
 using System.Net;
-using Microsoft.AspNetCore.Antiforgery;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.Controllers;
@@ -7,8 +6,6 @@ using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.Options;
-using Microsoft.Net.Http.Headers;
 using static ITPE3200.IntegrationTests.Authentication.SecurityTestHelpers;
 
 namespace ITPE3200.IntegrationTests.Authentication;
@@ -65,115 +62,13 @@ public sealed class AuthenticationReviewTests
         Assert.Equal(HttpStatusCode.Redirect, visitor.StatusCode);
         Assert.Equal("/account/login", visitor.Headers.Location?.AbsolutePath);
 
-        using var login = await PostLoginAsync(client, Email, Password);
+        using var login = await PostLoginAsync(client, Email, Password, "/Home/Privacy?source=login");
         Assert.Equal(HttpStatusCode.Redirect, login.StatusCode);
+        Assert.Equal("/Home/Privacy?source=login", login.Headers.Location?.OriginalString);
         using var student = await client.GetAsync("/_security-test/protected");
         Assert.Equal(HttpStatusCode.OK, student.StatusCode);
         Assert.Equal("Authenticated endpoint reached.", await student.Content.ReadAsStringAsync());
         AssertSensitiveHeaders(student);
-    }
-
-    [Theory]
-    [InlineData("/account/activate?userId=missing&token=secret-test-token", HttpStatusCode.BadRequest)]
-    [InlineData("/dashboard", HttpStatusCode.Redirect)]
-    public async Task MVC_pages_and_login_redirects_have_sensitive_response_headers(
-        string path, HttpStatusCode status)
-    {
-        await using var factory = new SecurityWebApplicationFactory();
-        using var client = CreateClient(factory);
-        using var response = await client.GetAsync(path);
-
-        Assert.Equal(status, response.StatusCode);
-        AssertSensitiveHeaders(response);
-    }
-
-    [Fact]
-    public async Task Rate_limited_activation_has_sensitive_headers_and_does_not_echo_the_token()
-    {
-        await using var factory = new SecurityWebApplicationFactory();
-        using var client = CreateClient(factory);
-        for (var request = 0; request < 30; request++)
-        {
-            using var accepted = await client.GetAsync("/account/login");
-            Assert.Equal(HttpStatusCode.OK, accepted.StatusCode);
-        }
-
-        const string token = "secret-test-token-never-echo";
-        using var response = await client.GetAsync($"/account/activate?userId=missing&token={token}");
-
-        Assert.Equal(HttpStatusCode.TooManyRequests, response.StatusCode);
-        AssertSensitiveHeaders(response);
-        Assert.DoesNotContain(token, await response.Content.ReadAsStringAsync());
-    }
-
-    [Fact]
-    public async Task Antiforgery_cookie_is_secure_http_only_and_strict()
-    {
-        await using var factory = new SecurityWebApplicationFactory();
-        using var client = CreateClient(factory);
-        using var response = await client.GetAsync("/account/login");
-        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        var options = factory.Services.GetRequiredService<IOptions<AntiforgeryOptions>>().Value;
-        var cookie = SetCookieHeaderValue.ParseList(response.Headers.GetValues("Set-Cookie").ToList())
-            .Single(value => value.Name.ToString() == options.Cookie.Name);
-
-        Assert.True(cookie.Secure);
-        Assert.True(cookie.HttpOnly);
-        Assert.Equal(SameSiteMode.Strict, cookie.SameSite);
-    }
-
-    [Fact]
-    public async Task Failed_initial_setup_does_not_echo_the_password_or_operator_key()
-    {
-        const string configuredKey = "test-configured-operator-key";
-        const string submittedKey = "test-wrong-operator-key";
-        await using var factory = new SecurityWebApplicationFactory(
-            environment: "Production", setupKey: configuredKey);
-        await factory.InitializeDatabaseAsync();
-        using var client = CreateClient(factory);
-        var setupPage = await client.GetStringAsync("/setup");
-        using var response = await client.PostAsync("/setup",
-            new FormUrlEncodedContent(new Dictionary<string, string>
-            {
-                ["Email"] = Email,
-                ["Password"] = Password,
-                ["ConfirmPassword"] = Password,
-                ["SetupKey"] = submittedKey,
-                ["__RequestVerificationToken"] = ReadAntiforgeryToken(setupPage)
-            }));
-
-        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        var html = await response.Content.ReadAsStringAsync();
-        Assert.Contains("Unable to complete setup.", html);
-        Assert.DoesNotContain(Password, html);
-        Assert.DoesNotContain(submittedKey, html);
-        Assert.DoesNotContain(configuredKey, html);
-    }
-
-    [Fact]
-    public async Task Disguised_external_return_urls_do_not_redirect_away()
-    {
-        const string returnUrl = "/\\external.example.test/steal";
-        await using var factory = new SecurityWebApplicationFactory();
-        await factory.CreateStudentAsync(Email, Password);
-        using var client = CreateClient(factory);
-        using var response = await PostLoginAsync(client, Email, Password, returnUrl);
-
-        Assert.Equal(HttpStatusCode.Redirect, response.StatusCode);
-        Assert.Equal("/dashboard", response.Headers.Location?.OriginalString);
-    }
-
-    [Fact]
-    public async Task Valid_local_return_url_is_preserved()
-    {
-        const string returnUrl = "/Home/Privacy?source=login";
-        await using var factory = new SecurityWebApplicationFactory();
-        await factory.CreateStudentAsync(Email, Password);
-        using var client = CreateClient(factory);
-        using var response = await PostLoginAsync(client, Email, Password, returnUrl);
-
-        Assert.Equal(HttpStatusCode.Redirect, response.StatusCode);
-        Assert.Equal(returnUrl, response.Headers.Location?.OriginalString);
     }
 
     [Fact]

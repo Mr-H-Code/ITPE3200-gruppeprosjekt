@@ -6,7 +6,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace ITPE3200.Infrastructure.Services;
 
-public sealed class SessionService(ApplicationDbContext db, BookingClock clock) : ISessionService
+public sealed class SessionService(ApplicationDbContext db, BookingClock clock)
 {
     private IQueryable<StudySession> Related() => db.StudySessions.Include(s => s.Room).Include(s => s.Participants);
     private static bool Member(StudySession session, string userId) =>

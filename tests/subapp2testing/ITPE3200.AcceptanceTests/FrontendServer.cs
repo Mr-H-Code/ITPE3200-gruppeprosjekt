@@ -17,7 +17,7 @@ internal sealed class FrontendServer(Process process) : IAsyncDisposable
 
         var frontend = Path.Combine(root.FullName, "spa", "frontend");
         if (!File.Exists(Path.Combine(frontend, "node_modules", "vite", "dist", "node", "index.js")))
-            throw new InvalidOperationException("Frontend dependencies are missing. Run make setup-frontend.");
+            throw new InvalidOperationException("Frontend dependencies are missing. Run npm --prefix spa/frontend install from the repository root.");
         var info = new ProcessStartInfo(Environment.GetEnvironmentVariable("SPA_TEST_NODE") ?? "node")
         {
             WorkingDirectory = frontend, UseShellExecute = false,

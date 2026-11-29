@@ -1,7 +1,7 @@
-@model ITPE3200.Web.Models.DashboardViewModel
+@model IReadOnlyList<ITPE3200.Core.Rooms.Room>
 @{
     ViewData["Title"] = "Rooms";
-    var count = Model.Rooms.Count;
+    var count = Model.Count;
 }
 
 <div class="hero">
@@ -31,7 +31,7 @@
 else
 {
     <div class="rooms">
-        @foreach (var room in Model.Rooms)
+        @foreach (var room in Model)
         {
             <div class="room">
                 <div class="tile free">

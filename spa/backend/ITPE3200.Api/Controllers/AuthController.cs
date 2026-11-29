@@ -10,17 +10,10 @@ namespace ITPE3200.Api.Controllers;
 [ApiController]
 [Route("api/auth")]
 [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
-public class AuthController : ControllerBase
+public class AuthController(
+    ILogger<AuthController> logger,
+    AuthService authService) : ControllerBase
 {
-    private readonly ILogger<AuthController> _logger;
-    private readonly IAuthService _authService;
-
-    public AuthController(ILogger<AuthController> logger, IAuthService authService)
-    {
-        _logger = logger;
-        _authService = authService;
-    }
-
     [AllowAnonymous]
     [EnableRateLimiting("authentication")]
     [HttpPost("login")]
@@ -32,7 +25,7 @@ public class AuthController : ControllerBase
     public async Task<ActionResult<LoginResponseDto>> Login(
         LoginDto input, CancellationToken cancellationToken)
     {
-        var response = await _authService.Login(input, cancellationToken);
+        var response = await authService.Login(input, cancellationToken);
         if (response == null)
             return Problem(statusCode: StatusCodes.Status401Unauthorized, title: "Unable to sign in.");
 
@@ -46,7 +39,7 @@ public class AuthController : ControllerBase
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest)]
     public async Task<IActionResult> Activate(
-        ActivateStudentDto input, [FromServices] IStudentAccountService accounts,
+        ActivateStudentDto input, [FromServices] StudentAccountService accounts,
         CancellationToken cancellationToken)
     {
         await accounts.Activate(input, cancellationToken);
@@ -60,7 +53,7 @@ public class AuthController : ControllerBase
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status400BadRequest)]
     public async Task<IActionResult> ResetPassword(
-        ActivateStudentDto input, [FromServices] IStudentAccountService accounts,
+        ActivateStudentDto input, [FromServices] StudentAccountService accounts,
         CancellationToken cancellationToken)
     {
         await accounts.ResetPassword(input, cancellationToken);
@@ -78,7 +71,7 @@ public class AuthController : ControllerBase
         var email = User.FindFirstValue("email");
         if (string.IsNullOrWhiteSpace(userId) || string.IsNullOrWhiteSpace(email))
         {
-            _logger.LogWarning("[AuthController] JWT is missing required identity claims.");
+            logger.LogWarning("[AuthController] JWT is missing required identity claims.");
             return Unauthorized();
         }
 

@@ -5,32 +5,18 @@ using Microsoft.Extensions.Logging;
 
 namespace ITPE3200.Infrastructure.Data;
 
-public class BookingRepository : IBookingRepository
+public enum BookingSaveStatus { Saved, NotFound, InThePast, RoomUnavailable, Conflict, RoomTooSmall, Failed }
+
+public sealed record BookingSaveResult(BookingSaveStatus Status, Booking? Booking = null);
+
+public enum BookingDeleteStatus { Deleted, NotFound, Failed }
+
+public class BookingRepository(
+    ApplicationDbContext db,
+    ILogger<BookingRepository> logger)
 {
-    private readonly ApplicationDbContext _db;
-    private readonly ILogger<BookingRepository> _logger;
-
-    public BookingRepository(ApplicationDbContext db, ILogger<BookingRepository> logger)
-    {
-        _db = db;
-        _logger = logger;
-    }
-
     private IQueryable<Booking> WithRelations() =>
-        _db.Bookings.Include(b => b.Room).Include(b => b.StudySession);
-
-    public async Task<IEnumerable<Booking>?> GetAll()
-    {
-        try
-        {
-            return await WithRelations().AsNoTracking().OrderBy(b => b.StartTime).ToListAsync();
-        }
-        catch (Exception e)
-        {
-            _logger.LogError("[BookingRepository] bookings ToListAsync() failed when GetAll(), error message: {e}", e.Message);
-            return null;
-        }
-    }
+        db.Bookings.Include(b => b.Room).Include(b => b.StudySession);
 
     public async Task<IEnumerable<Booking>?> GetByUser(string userId)
     {
@@ -43,20 +29,7 @@ public class BookingRepository : IBookingRepository
         }
         catch (Exception e)
         {
-            _logger.LogError("[BookingRepository] bookings ToListAsync() failed when GetByUser() for UserId {UserId}, error message: {e}", userId, e.Message);
-            return null;
-        }
-    }
-
-    public async Task<Booking?> GetBookingById(int id)
-    {
-        try
-        {
-            return await WithRelations().AsNoTracking().SingleOrDefaultAsync(b => b.BookingId == id);
-        }
-        catch (Exception e)
-        {
-            _logger.LogError("[BookingRepository] booking lookup failed when GetBookingById for BookingId {BookingId:0000}, error message: {e}", id, e.Message);
+            logger.LogError("[BookingRepository] bookings ToListAsync() failed when GetByUser() for UserId {UserId}, error message: {e}", userId, e.Message);
             return null;
         }
     }
@@ -72,60 +45,8 @@ public class BookingRepository : IBookingRepository
         }
         catch (Exception e)
         {
-            _logger.LogError("[BookingRepository] booking lookup failed when GetOwnedById for BookingId {BookingId:0000}, error message: {e}", id, e.Message);
+            logger.LogError("[BookingRepository] booking lookup failed when GetOwnedById for BookingId {BookingId:0000}, error message: {e}", id, e.Message);
             return null;
-        }
-    }
-
-    public async Task<bool> Create(Booking booking)
-    {
-        try
-        {
-            _db.Bookings.Add(booking);
-            await _db.SaveChangesAsync();
-            return true;
-        }
-        catch (Exception e)
-        {
-            _logger.LogError("[BookingRepository] booking creation failed for booking {@booking}, error message: {e}", booking, e.Message);
-            return false;
-        }
-    }
-
-    public async Task<bool> Update(Booking booking)
-    {
-        try
-        {
-            _db.Bookings.Update(booking);
-            await _db.SaveChangesAsync();
-            return true;
-        }
-        catch (Exception e)
-        {
-            _logger.LogError("[BookingRepository] booking update failed for BookingId {BookingId:0000}, error message: {e}", booking.BookingId, e.Message);
-            return false;
-        }
-    }
-
-    public async Task<bool> Delete(int id)
-    {
-        try
-        {
-            var booking = await _db.Bookings.FindAsync(id);
-            if (booking == null)
-            {
-                _logger.LogError("[BookingRepository] booking not found for the BookingId {BookingId:0000}", id);
-                return false;
-            }
-
-            _db.Bookings.Remove(booking);
-            await _db.SaveChangesAsync();
-            return true;
-        }
-        catch (Exception e)
-        {
-            _logger.LogError("[BookingRepository] booking deletion failed for the BookingId {BookingId:0000}, error message: {e}", id, e.Message);
-            return false;
         }
     }
 
@@ -134,7 +55,7 @@ public class BookingRepository : IBookingRepository
         try
         {
             // SQLite takes the write lock here, BEFORE checking for conflicts.
-            await using var transaction = await _db.Database.BeginTransactionAsync(IsolationLevel.Serializable);
+            await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable);
 
             var existing = id.HasValue
                 ? await WithRelations().SingleOrDefaultAsync(b => b.BookingId == id.Value && b.UserId == userId)
@@ -144,25 +65,25 @@ public class BookingRepository : IBookingRepository
 
             if (booking.StartTime <= DateTime.Now)
                 return new BookingSaveResult(BookingSaveStatus.InThePast);
-            var room = await _db.Rooms.AsNoTracking()
+            var room = await db.Rooms.AsNoTracking()
                 .SingleOrDefaultAsync(r => r.RoomId == booking.RoomId && r.IsAvailable);
             if (room is null)
                 return new BookingSaveResult(BookingSaveStatus.RoomUnavailable);
             if (existing is not null)
             {
-                var memberCount = 1 + await _db.SessionParticipants
+                var memberCount = 1 + await db.SessionParticipants
                     .CountAsync(p => p.StudySessionId == existing.StudySessionId);
                 if (room.Capacity < memberCount)
                     return new BookingSaveResult(BookingSaveStatus.RoomTooSmall);
             }
-            if (await _db.Bookings.AnyAsync(
+            if (await db.Bookings.AnyAsync(
                     BookingRules.ConflictsWith(booking.RoomId, booking.StartTime, booking.EndTime, id)))
                 return new BookingSaveResult(BookingSaveStatus.Conflict);
 
             if (existing == null)
             {
                 booking.UserId = userId;
-                _db.Bookings.Add(booking);
+                db.Bookings.Add(booking);
                 existing = booking;
             }
             else
@@ -178,14 +99,14 @@ public class BookingRepository : IBookingRepository
                 existing.StudySession.AllowParticipants = booking.StudySession.AllowParticipants;
             }
 
-            await _db.SaveChangesAsync();
+            await db.SaveChangesAsync();
             await transaction.CommitAsync();
             return new BookingSaveResult(BookingSaveStatus.Saved, existing);
         }
         catch (Exception e)
         {
-            _logger.LogError("[BookingRepository] SaveOwned failed for BookingId {BookingId}, error message: {e}", id, e.Message);
-            _db.ChangeTracker.Clear();
+            logger.LogError("[BookingRepository] SaveOwned failed for BookingId {BookingId}, error message: {e}", id, e.Message);
+            db.ChangeTracker.Clear();
             return new BookingSaveResult(BookingSaveStatus.Failed);
         }
     }
@@ -194,21 +115,21 @@ public class BookingRepository : IBookingRepository
     {
         try
         {
-            await using var transaction = await _db.Database.BeginTransactionAsync(IsolationLevel.Serializable);
+            await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable);
             var booking = await WithRelations().SingleOrDefaultAsync(b => b.BookingId == id && b.UserId == userId);
             if (booking == null)
                 return BookingDeleteStatus.NotFound;
 
-            _db.Bookings.Remove(booking);
-            _db.StudySessions.Remove(booking.StudySession);
-            await _db.SaveChangesAsync();
+            db.Bookings.Remove(booking);
+            db.StudySessions.Remove(booking.StudySession);
+            await db.SaveChangesAsync();
             await transaction.CommitAsync();
             return BookingDeleteStatus.Deleted;
         }
         catch (Exception e)
         {
-            _logger.LogError("[BookingRepository] DeleteOwned failed for BookingId {BookingId:0000}, error message: {e}", id, e.Message);
-            _db.ChangeTracker.Clear();
+            logger.LogError("[BookingRepository] DeleteOwned failed for BookingId {BookingId:0000}, error message: {e}", id, e.Message);
+            db.ChangeTracker.Clear();
             return BookingDeleteStatus.Failed;
         }
     }

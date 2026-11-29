@@ -6,21 +6,9 @@ and CSS; there is no router, state library, or component framework to learn firs
 
 ## Start the frontend
 
-The root Makefile can set up and run the SPA API and frontend together. From `spa/`, use
-`make -C .. setup-spa`, then `make -C .. run-spa`. Use `make -C .. test-spa` for the frontend
-tests/build, tooling tests, and SPA backend unit, integration, and browser tests, or `make -C .. clean-spa` to remove all generated
-frontend dependencies/output. See
-[`../../Dokumenter/spa_make_workflow.md`](../../Dokumenter/spa_make_workflow.md)
-for cross-platform prerequisites, individual targets, and cleanup details.
+With the .NET 10 SDK and Node.js 22.12+ with npm installed, run `npm start` (or `make run`) from the repository root. Open MVC at <https://localhost:7207> and React at <http://localhost:5173>. Trust the MVC development certificate once with `dotnet dev-certs https --trust` if needed. Press Ctrl+C to stop both apps.
 
-`make -C .. test` also runs the MVC unit, integration, and Playwright browser
-tests. Run `make -C .. setup-mvc-browser` once to install their Chromium browser.
-
-To start with empty local data and reinstall and rebuild the API and frontend, stop any running
-instance with Ctrl+C, then use `make -C .. clean-run-spa` from `spa/`. This deletes the
-local test database and its accounts. Setup prints a private setup key; create
-the first administrator yourself through React's setup form. `make -C .. reset-spa`
-deletes just that test database. Other databases, User Secrets, and source stay.
+Sign in with each app’s existing account. MVC opens `mvc/ITPE3200.Web/itpe3200-development.db` and the SPA opens `spa/backend/ITPE3200.Api/subapp2-automated.db`. Each app creates its database if missing. On a fresh database, create the first administrator through the app. For the SPA, use the setup key printed in the terminal. Run `npm test` (or `make test`) for the full suite and passing summary. The tests use isolated databases.
 
 The direct frontend commands remain available:
 

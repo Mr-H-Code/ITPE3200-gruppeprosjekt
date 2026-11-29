@@ -20,11 +20,12 @@ internal static class MvcAuthTestHelpers
     internal const string NewPassword = "Another-valid-password-456!";
 
     internal static async Task<HttpResponseMessage> FormAsync(
-        HttpClient client, string path, Dictionary<string, string> fields, bool csrf = true)
+        HttpClient client, string path, Dictionary<string, string> fields, bool csrf = true,
+        string tokenPage = "/account/login")
     {
         var form = new Dictionary<string, string>(fields);
         if (csrf)
-            form["__RequestVerificationToken"] = ReadAntiforgeryToken(await client.GetStringAsync("/account/login"));
+            form["__RequestVerificationToken"] = ReadAntiforgeryToken(await client.GetStringAsync(tokenPage));
         return await client.PostAsync(path, new FormUrlEncodedContent(form));
     }
 

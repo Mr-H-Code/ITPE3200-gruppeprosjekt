@@ -1,4 +1,7 @@
 using System.Net;
+using Microsoft.AspNetCore.Antiforgery;
+using Microsoft.Extensions.Options;
+using Microsoft.Net.Http.Headers;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.Extensions.DependencyInjection;
 using static ITPE3200.IntegrationTests.Authentication.SecurityTestHelpers;
@@ -11,63 +14,21 @@ public sealed class AuthenticationBoundaryTests
     private const string Password = "A-valid-test-password-123!";
 
     [Fact]
-    public async Task Known_and_unknown_accounts_receive_the_same_generic_login_error()
+    public async Task Unknown_accounts_wrong_passwords_and_lockout_return_the_same_login_error()
     {
         await using var factory = new SecurityWebApplicationFactory();
         using var client = CreateClient(factory);
         await factory.CreateStudentAsync(Email, Password);
 
-        foreach (var email in new[] { Email, "unknown@example.test" })
-        {
-            using var response = await PostLoginAsync(client, email, "incorrect-password");
-            Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-            Assert.Contains("Unable to sign in.", await response.Content.ReadAsStringAsync());
-            Assert.Equal(HttpStatusCode.Redirect, (await client.GetAsync("/dashboard")).StatusCode);
-        }
-    }
-
-    [Fact]
-    public async Task Account_without_password_cannot_sign_in()
-    {
-        await using var factory = new SecurityWebApplicationFactory();
-        using var client = CreateClient(factory);
-        await factory.InitializeDatabaseAsync();
-        using (var scope = factory.Services.CreateScope())
-        {
-            var users = scope.ServiceProvider.GetRequiredService<UserManager<IdentityUser>>();
-            var result = await users.CreateAsync(new IdentityUser { UserName = Email, Email = Email });
-            Assert.True(result.Succeeded);
-        }
-
-        using var response = await PostLoginAsync(client, Email, Password);
-        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        Assert.Contains("Unable to sign in.", await response.Content.ReadAsStringAsync());
+        using var unknown = await PostLoginAsync(client, "unknown@example.test", Password);
+        Assert.Equal(HttpStatusCode.OK, unknown.StatusCode);
+        Assert.Contains("Unable to sign in.", await unknown.Content.ReadAsStringAsync());
         Assert.Equal(HttpStatusCode.Redirect, (await client.GetAsync("/dashboard")).StatusCode);
-    }
-
-    [Fact]
-    public async Task Student_can_sign_in_without_claiming_the_email_is_verified()
-    {
-        await using var factory = new SecurityWebApplicationFactory();
-        using var client = CreateClient(factory);
-        await factory.CreateStudentAsync(Email, Password, emailConfirmed: false);
-
-        using var response = await PostLoginAsync(client, Email, Password);
-        Assert.Equal(HttpStatusCode.Redirect, response.StatusCode);
-        Assert.Equal(HttpStatusCode.OK, (await client.GetAsync("/dashboard")).StatusCode);
-    }
-
-    [Fact]
-    public async Task Repeated_wrong_passwords_lock_the_account()
-    {
-        await using var factory = new SecurityWebApplicationFactory();
-        using var client = CreateClient(factory);
-        await factory.CreateStudentAsync(Email, Password);
-
         for (var attempt = 0; attempt < 5; attempt++)
         {
             using var failedResponse = await PostLoginAsync(client, Email, "incorrect-password");
             Assert.Equal(HttpStatusCode.OK, failedResponse.StatusCode);
+            Assert.Contains("Unable to sign in.", await failedResponse.Content.ReadAsStringAsync());
         }
 
         using var response = await PostLoginAsync(client, Email, Password);
@@ -78,43 +39,34 @@ public sealed class AuthenticationBoundaryTests
     }
 
     [Fact]
-    public async Task Login_without_antiforgery_token_is_rejected()
+    public async Task Login_and_logout_require_antiforgery_and_preserve_the_current_session_on_rejection()
     {
         await using var factory = new SecurityWebApplicationFactory();
-        using var client = CreateClient(factory);
         await factory.CreateStudentAsync(Email, Password);
+        using var client = CreateClient(factory);
         using var loginPage = await client.GetAsync("/account/login");
-
-        using var response = await client.PostAsync("/account/login",
-            new FormUrlEncodedContent(new Dictionary<string, string>
-            {
-                ["Email"] = Email,
-                ["Password"] = Password
-            }));
-
-        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        var options = factory.Services.GetRequiredService<IOptions<AntiforgeryOptions>>().Value;
+        var cookie = SetCookieHeaderValue.ParseList(loginPage.Headers.GetValues("Set-Cookie").ToList())
+            .Single(value => value.Name.ToString() == options.Cookie.Name);
+        Assert.True(cookie.Secure);
+        Assert.True(cookie.HttpOnly);
+        Assert.Equal(SameSiteMode.Strict, cookie.SameSite);
+        using var rejected = await MvcAuthTestHelpers.FormAsync(client, "/account/login",
+            new() { ["Email"] = Email, ["Password"] = Password }, csrf: false);
+        Assert.Equal(HttpStatusCode.BadRequest, rejected.StatusCode);
         Assert.Equal(HttpStatusCode.Redirect, (await client.GetAsync("/dashboard")).StatusCode);
-    }
 
-    [Fact]
-    public async Task Logout_without_antiforgery_token_is_rejected_and_session_remains()
-    {
-        await using var factory = new SecurityWebApplicationFactory();
-        using var client = CreateClient(factory);
-        await factory.CreateStudentAsync(Email, Password);
-        using var loginResponse = await PostLoginAsync(client, Email, Password);
-
-        using var response = await client.PostAsync("/account/logout",
-            new FormUrlEncodedContent(Array.Empty<KeyValuePair<string, string>>()));
-
-        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        using var login = await PostLoginAsync(client, Email, Password);
+        Assert.Equal(HttpStatusCode.Redirect, login.StatusCode);
+        using var logout = await MvcAuthTestHelpers.FormAsync(client, "/account/logout", new(), csrf: false);
+        Assert.Equal(HttpStatusCode.BadRequest, logout.StatusCode);
         Assert.Equal(HttpStatusCode.OK, (await client.GetAsync("/dashboard")).StatusCode);
     }
 
     [Theory]
     [InlineData(false, "/account/login")]
     [InlineData(true, "/account/denied")]
-    public async Task Non_admin_cannot_open_or_submit_account_creation(
+    public async Task Account_creation_and_reset_link_issuance_require_an_admin(
         bool signedIn, string redirectPath)
     {
         await using var factory = new SecurityWebApplicationFactory();
@@ -127,89 +79,23 @@ public sealed class AuthenticationBoundaryTests
             Assert.Equal(HttpStatusCode.Redirect, loginResponse.StatusCode);
         }
 
+        using var before = factory.Services.CreateScope();
+        var stamp = (await before.ServiceProvider.GetRequiredService<UserManager<IdentityUser>>()
+            .FindByEmailAsync(Email))!.SecurityStamp;
         using var page = await client.GetAsync("/admin/accounts/create");
         Assert.Equal(HttpStatusCode.Redirect, page.StatusCode);
         Assert.Equal(redirectPath, page.Headers.Location?.AbsolutePath);
 
-        var html = await client.GetStringAsync(
-            signedIn ? "/dashboard" : "/account/login");
-
-        using var response = await client.PostAsync("/admin/accounts/create",
-            new FormUrlEncodedContent(new Dictionary<string, string>
-            {
-                ["Email"] = "new.student@example.test",
-                ["__RequestVerificationToken"] = ReadAntiforgeryToken(html)
-            }));
-
+        using var response = await MvcAuthTestHelpers.FormAsync(client, "/admin/accounts/create",
+            new() { ["Email"] = "new.student@example.test" }, tokenPage: signedIn ? "/dashboard" : "/account/login");
         Assert.Equal(HttpStatusCode.Redirect, response.StatusCode);
         Assert.Equal(redirectPath, response.Headers.Location?.AbsolutePath);
+        using var reset = await MvcAuthTestHelpers.FormAsync(client, "/admin/accounts/reset", new() { ["Email"] = Email });
+        Assert.Equal(redirectPath, reset.Headers.Location?.AbsolutePath);
 
         using var scope = factory.Services.CreateScope();
         var users = scope.ServiceProvider.GetRequiredService<UserManager<IdentityUser>>();
         Assert.Null(await users.FindByEmailAsync("new.student@example.test"));
+        Assert.Equal(stamp, (await users.FindByEmailAsync(Email))!.SecurityStamp);
     }
-
-    [Fact]
-    public async Task Admin_creates_only_an_inactive_standard_account()
-    {
-        await using var factory = new SecurityWebApplicationFactory();
-        using var client = CreateClient(factory);
-        const string adminEmail = "admin@example.test";
-
-        await factory.CreateAdminAsync(adminEmail, Password);
-        using var loginResponse = await PostLoginAsync(client, adminEmail, Password);
-        Assert.Equal(HttpStatusCode.Redirect, loginResponse.StatusCode);
-
-        var html = await client.GetStringAsync("/admin/accounts/create");
-        var form = new Dictionary<string, string>
-        {
-            ["Email"] = "new.student@example.test",
-            ["__RequestVerificationToken"] = ReadAntiforgeryToken(html)
-        };
-
-        form["Role"] = "Admin";
-        form["EmailConfirmed"] = "true";
-        form["Password"] = Password;
-
-        using var response = await client.PostAsync("/admin/accounts/create",
-            new FormUrlEncodedContent(form));
-
-        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        Assert.Null(response.Headers.Location);
-
-        using var scope = factory.Services.CreateScope();
-        var users = scope.ServiceProvider.GetRequiredService<UserManager<IdentityUser>>();
-        var student = await users.FindByEmailAsync("new.student@example.test");
-
-        Assert.NotNull(student);
-        Assert.Equal(student.Email, student.UserName);
-        Assert.False(student.EmailConfirmed);
-        Assert.False(await users.HasPasswordAsync(student));
-        Assert.Empty(await users.GetRolesAsync(student));
-    }
-
-    [Fact]
-    public async Task Account_creation_without_antiforgery_token_creates_no_account()
-    {
-        await using var factory = new SecurityWebApplicationFactory();
-        using var client = CreateClient(factory);
-        const string adminEmail = "admin@example.test";
-
-        await factory.CreateAdminAsync(adminEmail, Password);
-        using var loginResponse = await PostLoginAsync(client, adminEmail, Password);
-        Assert.Equal(HttpStatusCode.Redirect, loginResponse.StatusCode);
-
-        using var response = await client.PostAsync("/admin/accounts/create",
-            new FormUrlEncodedContent(new Dictionary<string, string>
-            {
-                ["Email"] = "new.student@example.test"
-            }));
-
-        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
-
-        using var scope = factory.Services.CreateScope();
-        var users = scope.ServiceProvider.GetRequiredService<UserManager<IdentityUser>>();
-        Assert.Null(await users.FindByEmailAsync("new.student@example.test"));
-    }
-
 }

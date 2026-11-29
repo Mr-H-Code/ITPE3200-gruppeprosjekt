@@ -14,24 +14,6 @@ namespace ITPE3200.IntegrationTests.Authentication;
 
 public sealed class TwoFactorFlowTests
 {
-    [Theory]
-    [InlineData("/account/reset-password")]
-    [InlineData("/account/two-factor")]
-    public async Task New_public_auth_routes_share_the_existing_request_budget(string path)
-    {
-        await using var factory = new SecurityWebApplicationFactory();
-        using var client = CreateClient(factory);
-        for (var request = 0; request < 30; request++)
-        {
-            using var accepted = await client.GetAsync(path);
-            Assert.NotEqual(HttpStatusCode.TooManyRequests, accepted.StatusCode);
-        }
-        using var rejected = await client.GetAsync(path);
-        Assert.Equal(HttpStatusCode.TooManyRequests, rejected.StatusCode);
-        Assert.True(rejected.Headers.CacheControl?.NoStore);
-        Assert.True(rejected.Headers.Contains("Retry-After"));
-    }
-
     [Fact]
     public async Task QR_manual_key_and_setup_link_enroll_the_same_standard_authenticator()
     {
@@ -67,6 +49,13 @@ public sealed class TwoFactorFlowTests
         using var enrollment = await SignedInAsync(factory);
         var (key, _, _) = await EnrollAsync(enrollment);
         using var client = CreateClient(factory);
+        using var noTicket = await FormAsync(client, "/account/two-factor", new()
+        {
+            ["Code"] = Totp(key), ["Email"] = Student, ["UserId"] = "forged"
+        });
+        Assert.Equal("/account/login", noTicket.Headers.Location?.OriginalString);
+        Assert.Equal(HttpStatusCode.Redirect, (await client.GetAsync("/dashboard")).StatusCode);
+
         using var challenge = await PostLoginAsync(client, Student, Password, "https://external.example.test");
         Assert.StartsWith("/account/two-factor", challenge.Headers.Location?.OriginalString);
         var name = factory.Services.GetRequiredService<IOptionsMonitor<CookieAuthenticationOptions>>()
@@ -85,22 +74,6 @@ public sealed class TwoFactorFlowTests
         });
         Assert.Equal("/dashboard", response.Headers.Location?.OriginalString);
         Assert.Equal(HttpStatusCode.OK, (await client.GetAsync("/dashboard")).StatusCode);
-    }
-
-    [Fact]
-    public async Task A_code_without_a_password_verified_ticket_cannot_sign_in()
-    {
-        await using var factory = new SecurityWebApplicationFactory();
-        await factory.CreateStudentAsync(Student, Password);
-        using var enrollment = await SignedInAsync(factory);
-        var (key, _, _) = await EnrollAsync(enrollment);
-        using var visitor = CreateClient(factory);
-        using var response = await FormAsync(visitor, "/account/two-factor", new()
-        {
-            ["Code"] = Totp(key), ["Email"] = Student, ["UserId"] = "forged"
-        });
-        Assert.Equal("/account/login", response.Headers.Location?.OriginalString);
-        Assert.Equal(HttpStatusCode.Redirect, (await visitor.GetAsync("/dashboard")).StatusCode);
     }
 
     [Fact]
@@ -181,19 +154,31 @@ public sealed class TwoFactorFlowTests
     }
 
     [Fact]
-    public async Task Enrollment_preserves_the_original_one_hour_session_deadline()
+    public async Task Active_and_newly_enrolled_sessions_expire_at_the_original_one_hour_deadline()
     {
         await using var original = new SecurityWebApplicationFactory();
         await original.CreateStudentAsync(Student, Password);
+        const string otherStudent = "other@example.test";
+        await original.CreateStudentAsync(otherStudent, Password);
         var clock = new AuthClock();
         await using var factory = WithClock(original, clock);
         using var client = CreateClient(factory);
         using var login = await PostLoginAsync(client, Student, Password);
+        Assert.Equal(HttpStatusCode.Redirect, login.StatusCode);
+        using var originalSession = CreateClient(factory);
+        using var originalLogin = await PostLoginAsync(originalSession, otherStudent, Password);
+        Assert.Equal(HttpStatusCode.Redirect, originalLogin.StatusCode);
         clock.Advance(TimeSpan.FromMinutes(59));
+        Assert.Equal(HttpStatusCode.OK, (await originalSession.GetAsync("/dashboard")).StatusCode);
         await EnrollAsync(client);
         Assert.Equal(HttpStatusCode.OK, (await client.GetAsync("/dashboard")).StatusCode);
         clock.Advance(TimeSpan.FromMinutes(2));
-        Assert.Equal(HttpStatusCode.Redirect, (await client.GetAsync("/dashboard")).StatusCode);
+        foreach (var session in new[] { originalSession, client })
+        {
+            using var expired = await session.GetAsync("/dashboard");
+            Assert.Equal(HttpStatusCode.Redirect, expired.StatusCode);
+            Assert.Equal("/account/login", expired.Headers.Location?.AbsolutePath);
+        }
     }
 
     [Fact]

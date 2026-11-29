@@ -15,7 +15,7 @@ public sealed class InitialAdminSetupTests
     private const string Password = "A-valid-test-password-123!";
 
     [Fact]
-    public async Task First_admin_is_created_and_signed_in()
+    public async Task Only_a_valid_setup_form_creates_and_signs_in_the_first_admin()
     {
         await using var factory = new SecurityWebApplicationFactory();
         await factory.InitializeDatabaseAsync();
@@ -24,7 +24,17 @@ public sealed class InitialAdminSetupTests
         using var home = await client.GetAsync("/");
         Assert.Equal(HttpStatusCode.Redirect, home.StatusCode);
         Assert.Equal("/setup", home.Headers.Location?.OriginalString);
-        using var response = await PostSetupAsync(client);
+        using var noToken = await PostSetupAsync(client, token: "");
+        Assert.Equal(HttpStatusCode.BadRequest, noToken.StatusCode);
+        await AssertNothingCreatedAsync(factory);
+
+        using var tooShort = await PostSetupAsync(client, password: new string('x', 14));
+        Assert.Equal(HttpStatusCode.OK, tooShort.StatusCode);
+        Assert.Equal(HttpStatusCode.Redirect, (await client.GetAsync("/dashboard")).StatusCode);
+        await AssertNothingCreatedAsync(factory);
+
+        var password = new string('x', 15);
+        using var response = await PostSetupAsync(client, password: password);
         Assert.Equal(HttpStatusCode.Redirect, response.StatusCode);
         Assert.Equal("/dashboard", response.Headers.Location?.OriginalString);
         Assert.Equal(HttpStatusCode.OK, (await client.GetAsync("/dashboard")).StatusCode);
@@ -36,28 +46,9 @@ public sealed class InitialAdminSetupTests
         var admin = await users.FindByEmailAsync(Email);
         Assert.NotNull(admin);
         Assert.True(await users.IsInRoleAsync(admin, "Admin"));
-        Assert.True(await users.CheckPasswordAsync(admin, Password));
+        Assert.True(await users.CheckPasswordAsync(admin, password));
         Assert.False(admin.EmailConfirmed);
         Assert.Equal(1, await db.InitialSetupCompletions.CountAsync());
-    }
-
-    [Fact]
-    public async Task Setup_without_antiforgery_token_changes_nothing()
-    {
-        await using var factory = new SecurityWebApplicationFactory();
-        await factory.InitializeDatabaseAsync();
-        using var client = CreateClient(factory);
-
-        using var response = await client.PostAsync("/setup",
-            new FormUrlEncodedContent(new Dictionary<string, string>
-            {
-                ["Email"] = Email,
-                ["Password"] = Password,
-                ["ConfirmPassword"] = Password
-            }));
-
-        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
-        await AssertNothingCreatedAsync(factory);
     }
 
     [Fact]
@@ -165,10 +156,16 @@ public sealed class InitialAdminSetupTests
         await factory.InitializeDatabaseAsync();
         using var client = CreateClient(factory);
 
-        foreach (var incorrectKey in new[] { "", "incorrect" })
+        foreach (var incorrectKey in new[] { "", "test-wrong-operator-key" })
         {
             using var rejected = await PostSetupAsync(client, setupKey: incorrectKey);
             Assert.Equal(HttpStatusCode.OK, rejected.StatusCode);
+            var html = await rejected.Content.ReadAsStringAsync();
+            Assert.Contains("Unable to complete setup.", html);
+            Assert.DoesNotContain(Password, html);
+            Assert.DoesNotContain(key, html);
+            if (incorrectKey.Length > 0)
+                Assert.DoesNotContain(incorrectKey, html);
             await AssertNothingCreatedAsync(factory);
         }
 

@@ -11,11 +11,11 @@ namespace ITPE3200.Web.Controllers;
 
 [Authorize]
 public sealed class StudyRoomsController(
-    IRoomRepository rooms,
-    IBookingRepository bookings,
-    IStudySessionRepository sessions,
-    ISessionParticipantRepository participants,
-    ISessionMessageRepository messages,
+    RoomRepository rooms,
+    BookingRepository bookings,
+    StudySessionRepository sessions,
+    SessionParticipantRepository participants,
+    SessionMessageRepository messages,
     UserManager<IdentityUser> users) : Controller
 {
     [HttpGet]

@@ -53,18 +53,11 @@ public sealed class SqliteActivationRaceTests
         Assert.True(await manager.CheckPasswordAsync(activated, Password));
     }
 
-    private static async Task<HttpResponseMessage> ActivateAsync(HttpClient client, string userId, string token)
-    {
-        var html = await client.GetStringAsync("/account/login");
-        return await client.PostAsync("/account/activate", new FormUrlEncodedContent(new Dictionary<string, string>
+    private static Task<HttpResponseMessage> ActivateAsync(HttpClient client, string userId, string token) =>
+        MvcAuthTestHelpers.FormAsync(client, "/account/activate", new()
         {
-            ["UserId"] = userId,
-            ["Token"] = token,
-            ["Password"] = Password,
-            ["ConfirmPassword"] = Password,
-            ["__RequestVerificationToken"] = ReadAntiforgeryToken(html)
-        }));
-    }
+            ["UserId"] = userId, ["Token"] = token, ["Password"] = Password, ["ConfirmPassword"] = Password
+        });
 
     private sealed class RejectFirstPasswordWrite(int errorCode) : SaveChangesInterceptor
     {

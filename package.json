@@ -1,0 +1,9 @@
+{
+  "private": true,
+  "scripts": {
+    "prestart": "npm --prefix spa/frontend install --no-audit --no-fund",
+    "start": "node tools/run.mjs",
+    "pretest": "npm --prefix spa/frontend install --no-audit --no-fund",
+    "test": "node tests/run-suite.mjs"
+  }
+}

@@ -180,10 +180,6 @@ SEC-41  Given a signed-in student whose IP has exhausted the authentication budg
         When they browse the dashboard or submit a valid logout
         Then those actions remain available
 
-
-SEC-31 covers Identity directly. ManualPasswordTests additionally cover the implemented
-admin-issued MVC recovery flow. Recovery does not send email or bypass 2FA.
-
 SEC-42  Given the current MVC application
         When its anonymous action metadata is reviewed
         Then only Home.Index, Home.Privacy, Home.Error, Account.Login,
@@ -219,8 +215,6 @@ SEC-47  Given correct login credentials
 SEC-48  Given an exception occurs in Production
         When the error page is returned
         Then its body is generic and does not expose exception details
-
-SEC-04 and SEC-05 are covered by the booking integration tests.
 
 SEC-49  Given an activated student and an administrator
         When the admin issues or replaces a private reset link

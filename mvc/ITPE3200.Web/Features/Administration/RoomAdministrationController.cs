@@ -7,7 +7,7 @@ namespace ITPE3200.Web.Features.Administration;
 
 [Authorize(Policy = "AdminOnly")]
 [Route("admin/rooms")]
-public sealed class RoomAdministrationController(IRoomRepository rooms) : Controller
+public sealed class RoomAdministrationController(RoomRepository rooms) : Controller
 {
     [HttpGet("")]
     public async Task<IActionResult> Index()
@@ -20,7 +20,7 @@ public sealed class RoomAdministrationController(IRoomRepository rooms) : Contro
     }
 
     [HttpGet("create")]
-    public IActionResult Create() => View(new RoomInput());
+    public IActionResult Create() => View("RoomForm", new RoomInput());
 
     [HttpPost("create")]
     public Task<IActionResult> Create(RoomInput input, CancellationToken cancellationToken) =>
@@ -33,7 +33,7 @@ public sealed class RoomAdministrationController(IRoomRepository rooms) : Contro
         if (room is null)
             return NotFound();
 
-        return View("Edit", new RoomInput
+        return View("RoomForm", new RoomInput
         {
             RoomId = room.RoomId,
             Name = room.Name,
@@ -80,7 +80,7 @@ public sealed class RoomAdministrationController(IRoomRepository rooms) : Contro
     {
         input.RoomId = id;
         if (!ModelState.IsValid)
-            return View(id.HasValue ? "Edit" : "Create", input);
+            return View("RoomForm", input);
 
         var result = await rooms.SaveManaged(new Room
         {
@@ -103,6 +103,6 @@ public sealed class RoomAdministrationController(IRoomRepository rooms) : Contro
             _ => "The room could not be saved. Please try again shortly."
         };
         ModelState.AddModelError(string.Empty, message);
-        return View(id.HasValue ? "Edit" : "Create", input);
+        return View("RoomForm", input);
     }
 }
