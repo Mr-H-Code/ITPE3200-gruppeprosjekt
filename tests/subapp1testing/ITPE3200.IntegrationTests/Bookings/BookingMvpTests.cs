@@ -400,6 +400,7 @@ public sealed partial class BookingMvpTests
     }
 
     [Fact]
+    // Also fixed so that booking details are not perceived as missing if the database is temporarily unavailable.
     public async Task Booking_details_distinguish_a_missing_booking_from_a_database_failure()
     {
         await using var factory = new SecurityWebApplicationFactory(environment: "Production");
