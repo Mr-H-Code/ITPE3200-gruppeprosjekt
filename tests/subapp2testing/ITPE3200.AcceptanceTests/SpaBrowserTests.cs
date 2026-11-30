@@ -173,7 +173,7 @@ public sealed class SpaBrowserTests(BrowserFixture browser, ITestOutputHelper ou
     {
         await SignInAsync(page, ApiApplication.Student);
         var room = Card(page, ApiApplication.RoomName);
-        await Expect(room.GetByText("Enabled", new() { Exact = true })).ToBeVisibleAsync();
+        await Expect(room.Locator("p")).ToHaveTextAsync("Floor 1 · 2 seats");
         var search = BookingForm(page, "Search rooms");
         await search.GetByLabel("Room name", new() { Exact = true }).FillAsync(ApiApplication.RoomName);
         var date = ApiApplication.BookingDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
