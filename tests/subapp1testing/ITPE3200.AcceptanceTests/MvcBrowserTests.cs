@@ -150,6 +150,7 @@ public sealed class MvcBrowserTests(BrowserFixture browser, ITestOutputHelper ou
     {
         await app.SeedBookingAsync(AdminEmail);
         await SignInAsync(page);
+        await Expect(page.Locator(".rooms").GetByText("Free", new() { Exact = true })).ToHaveCountAsync(0);
         await OpenRoomBookingAsync(page);
         await FillBookingAsync(page, app.BookingDate, "1", "Conflict subject", "Conflict topic");
         await page.GetByRole(AriaRole.Button, new() { Name = "Save booking", Exact = true }).ClickAsync();
