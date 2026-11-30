@@ -35,20 +35,10 @@ public class BookingRepository(
     }
 
     // Ownership is part of the query, so a user can never read another user's booking.
-    public async Task<Booking?> GetOwnedById(string userId, int id)
-    {
-        try
-        {
-            return await WithRelations().AsNoTracking()
-                .Include(b => b.StudySession).ThenInclude(s => s.Participants)
-                .SingleOrDefaultAsync(b => b.BookingId == id && b.UserId == userId);
-        }
-        catch (Exception e)
-        {
-            logger.LogError("[BookingRepository] booking lookup failed when GetOwnedById for BookingId {BookingId:0000}, error message: {e}", id, e.Message);
-            return null;
-        }
-    }
+    public Task<Booking?> GetOwnedById(string userId, int id) =>
+        WithRelations().AsNoTracking()
+            .Include(b => b.StudySession).ThenInclude(s => s.Participants)
+            .SingleOrDefaultAsync(b => b.BookingId == id && b.UserId == userId);
 
     public async Task<BookingSaveResult> SaveOwned(Booking booking, string userId, int? id)
     {

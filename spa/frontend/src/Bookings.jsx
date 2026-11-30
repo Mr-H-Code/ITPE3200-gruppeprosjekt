@@ -78,7 +78,7 @@ export function Rooms({ api, onBooked }) {
     </div>}
     <LoadState resource={rooms} />
     <div className="cards">{rooms.data?.map(room => <article className={room.isAvailable ? 'panel room' : 'panel room off'} key={room.roomId}>
-      <h3>{room.name}</h3><p>Floor {room.floor} · {room.capacity} seats · <span className={room.isAvailable ? 'tag open' : 'tag off'}>{room.isAvailable ? 'Free' : 'Not available'}</span></p>
+      <h3>{room.name}</h3><p>Floor {room.floor} · {room.capacity} seats · <span className="tag open">{slot.date ? 'Free for this slot' : 'Enabled'}</span></p>
       <button onClick={() => setSelected(room)}>Book {room.name}</button>
     </article>)}</div>
     {rooms.data?.length === 100 && <p>Showing up to 100 rooms. Narrow your search to find a specific room.</p>}

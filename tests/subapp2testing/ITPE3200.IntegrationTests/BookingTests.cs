@@ -3,6 +3,7 @@ using System.Net.Http.Json;
 using System.Text.Json;
 using ITPE3200.Api.DTOs;
 using ITPE3200.Core.Workflows;
+using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Subapp2.Testing;
 using static Subapp2.IntegrationTests.ApiChecks;
@@ -42,6 +43,12 @@ public sealed class BookingTests
             Assert.Equal(booking.RoomId, booking.StudySession.RoomId);
             Assert.Equal(booking.StartTime, booking.StudySession.StartTime);
             Assert.Equal("Moved booking", booking.StudySession.Title);
+
+            var duplicate = await Assert.ThrowsAsync<SqliteException>(() => db.Database.ExecuteSqlRawAsync("""
+                INSERT INTO Bookings (UserId, RoomId, StudySessionId, StartTime, EndTime)
+                SELECT UserId, RoomId, StudySessionId, StartTime, EndTime FROM Bookings LIMIT 1
+                """));
+            Assert.Equal(2067, duplicate.SqliteExtendedErrorCode); // SQLITE_CONSTRAINT_UNIQUE
         });
 
         using var cancelled = await owner.DeleteAsync(path);

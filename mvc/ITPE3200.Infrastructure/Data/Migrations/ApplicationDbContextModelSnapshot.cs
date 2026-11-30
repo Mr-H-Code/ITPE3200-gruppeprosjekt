@@ -43,7 +43,8 @@ namespace ITPE3200.Infrastructure.Data.Migrations
 
                     b.HasIndex("RoomId");
 
-                    b.HasIndex("StudySessionId");
+                    b.HasIndex("StudySessionId")
+                        .IsUnique();
 
                     b.ToTable("Bookings");
                 });
@@ -376,8 +377,8 @@ namespace ITPE3200.Infrastructure.Data.Migrations
                         .IsRequired();
 
                     b.HasOne("ITPE3200.Core.Sessions.StudySession", "StudySession")
-                        .WithMany("Bookings")
-                        .HasForeignKey("StudySessionId")
+                        .WithOne("Booking")
+                        .HasForeignKey("ITPE3200.Core.Bookings.Booking", "StudySessionId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
 
@@ -479,7 +480,7 @@ namespace ITPE3200.Infrastructure.Data.Migrations
 
             modelBuilder.Entity("ITPE3200.Core.Sessions.StudySession", b =>
                 {
-                    b.Navigation("Bookings");
+                    b.Navigation("Booking");
 
                     b.Navigation("Messages");
 

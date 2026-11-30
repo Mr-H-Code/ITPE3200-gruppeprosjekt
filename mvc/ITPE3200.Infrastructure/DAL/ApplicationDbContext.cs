@@ -54,8 +54,8 @@ public sealed class ApplicationDbContext : IdentityDbContext<IdentityUser>
                 .OnDelete(DeleteBehavior.Restrict);
             
             entity.HasOne(booking => booking.StudySession)
-                .WithMany(studySession => studySession.Bookings)
-                .HasForeignKey(booking => booking.StudySessionId)
+                .WithOne(studySession => studySession.Booking)
+                .HasForeignKey<Booking>(booking => booking.StudySessionId)
                 .OnDelete(DeleteBehavior.Cascade);
             
             entity.Property(booking => booking.UserId)

@@ -32,5 +32,11 @@ public sealed class BookingMigrationTests
         Assert.Equal("existing-user", (await db.Users.SingleAsync()).Id);
         Assert.Equal("Legacy session", (await db.StudySessions.SingleAsync()).Title);
         Assert.False(db.Database.HasPendingModelChanges());
+
+        var duplicate = await Assert.ThrowsAsync<SqliteException>(() => db.Database.ExecuteSqlRawAsync("""
+            INSERT INTO Bookings (UserId, RoomId, StudySessionId, StartTime, EndTime)
+            SELECT UserId, RoomId, StudySessionId, StartTime, EndTime FROM Bookings LIMIT 1
+            """));
+        Assert.Equal(2067, duplicate.SqliteExtendedErrorCode); // SQLITE_CONSTRAINT_UNIQUE
     }
 }

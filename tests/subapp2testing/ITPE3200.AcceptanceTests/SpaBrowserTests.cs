@@ -172,6 +172,8 @@ public sealed class SpaBrowserTests(BrowserFixture browser, ITestOutputHelper ou
     public Task Stale_availability_shows_a_conflict_and_preserves_the_form_for_a_retry() => RunAsync(async (app, page, _) =>
     {
         await SignInAsync(page, ApiApplication.Student);
+        var room = Card(page, ApiApplication.RoomName);
+        await Expect(room.GetByText("Enabled", new() { Exact = true })).ToBeVisibleAsync();
         var search = BookingForm(page, "Search rooms");
         await search.GetByLabel("Room name", new() { Exact = true }).FillAsync(ApiApplication.RoomName);
         var date = ApiApplication.BookingDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
@@ -181,6 +183,7 @@ public sealed class SpaBrowserTests(BrowserFixture browser, ITestOutputHelper ou
             response => response.Url.Contains("/api/rooms/search?", StringComparison.Ordinal) &&
                 response.Url.Contains("timeSlot=1", StringComparison.Ordinal));
         Assert.Equal(200, results.Status);
+        await Expect(room.GetByText("Free for this slot", new() { Exact = true })).ToBeVisibleAsync();
         await Expect(page.GetByRole(AriaRole.Article)).ToHaveCountAsync(1);
         await OpenBookingAsync(page);
         var form = BookingForm(page, "Create booking");

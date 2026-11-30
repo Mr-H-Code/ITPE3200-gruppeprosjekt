@@ -29,7 +29,7 @@ public class StudySession
 
 	public Room Room { get; set; } = null!;
 
-	public ICollection<Booking> Bookings { get; set;} = new List<Booking>();
+	public Booking? Booking { get; set; }
 
 	public ICollection<SessionParticipant> Participants { get; set; } = new List<SessionParticipant>();
 

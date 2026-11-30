@@ -400,6 +400,22 @@ public sealed partial class BookingMvpTests
     }
 
     [Fact]
+    public async Task Booking_details_distinguish_a_missing_booking_from_a_database_failure()
+    {
+        await using var factory = new SecurityWebApplicationFactory(environment: "Production");
+        using var client = await SignInAsync(factory);
+        const string path = "/StudyRooms/Details/1";
+        using var missing = await client.GetAsync(path);
+        Assert.Equal(HttpStatusCode.NotFound, missing.StatusCode);
+
+        using var scope = factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+        await db.Database.ExecuteSqlRawAsync("DROP TABLE Bookings");
+        using var failed = await client.GetAsync(path);
+        Assert.Equal(HttpStatusCode.InternalServerError, failed.StatusCode);
+    }
+
+    [Fact]
     public async Task Group_lists_distinguish_an_empty_result_from_a_database_failure()
     {
         await using var factory = new SecurityWebApplicationFactory();
